@@ -17,3 +17,7 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at repo root). See `docs/ag
 ### Build instructions
 
 Use the CMake build system, see `docs/agents/cmake-config-and-build.md`.
+
+### Interacting with git
+
+When interacting with the git repository (e.g. creating commits, reviewing the log, creating branches, etc), see `docs/agents/git.md`

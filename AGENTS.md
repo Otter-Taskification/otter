@@ -14,10 +14,11 @@ Canonical 5-role triage vocabulary defaults (`needs-triage`, `needs-info`, `read
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at repo root). See `docs/agents/domain.md`.
 
-### Build instructions
-
-Use the CMake build system, see `docs/agents/cmake-config-and-build.md`.
-
 ### Interacting with git
 
 When interacting with the git repository (e.g. creating commits, reviewing the log, creating branches, etc), see `docs/agents/git.md`
+
+### Working with OTF2
+
+For the location of the OTF2 dependency, key headers, and reference examples, see `docs/agents/otf2.md`.
+

@@ -87,7 +87,7 @@
         {
             "name": "build-with-tests",
             "hidden": true,
-            "environment": {
+            "cacheVariables": {
                 "WITH_UNIT_TESTS": "ON"
             }
         },

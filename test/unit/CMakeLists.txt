@@ -27,7 +27,7 @@ add_executable(
 target_include_directories(
     queue_test
     PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../include"
 )
 target_link_libraries(
     queue_test
@@ -42,7 +42,7 @@ add_executable(
 target_include_directories(
     stack_test
     PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../include"
 )
 target_link_libraries(
     stack_test
@@ -57,7 +57,7 @@ add_executable(
 target_include_directories(
     string_registry_test
     PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../include"
 )
 target_link_libraries(
     string_registry_test
@@ -72,10 +72,27 @@ add_executable(
 target_include_directories(
     vptr_manager_test
     PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../include"
 )
 target_link_libraries(
     vptr_manager_test
+    gtest_main
+    $<TARGET_OBJECTS:otter-dtype>
+)
+
+add_executable(
+    trace_task_manager_test
+    trace_task_manager_test.cpp
+    "${PROJECT_SOURCE_DIR}/src/otter-trace/trace-task-manager.c"
+)
+target_include_directories(
+    trace_task_manager_test
+    PRIVATE
+    "${PROJECT_SOURCE_DIR}/include"
+    "${PROJECT_BINARY_DIR}/include"
+)
+target_link_libraries(
+    trace_task_manager_test
     gtest_main
     $<TARGET_OBJECTS:otter-dtype>
 )
@@ -85,3 +102,4 @@ gtest_discover_tests(queue_test)
 gtest_discover_tests(stack_test)
 gtest_discover_tests(string_registry_test)
 gtest_discover_tests(vptr_manager_test)
+gtest_discover_tests(trace_task_manager_test)

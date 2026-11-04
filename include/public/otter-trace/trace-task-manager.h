@@ -16,6 +16,10 @@
 
 #include "api/otter-task-graph/otter-task-graph.h" // for otter_task_context typedef
 
+#if defined(__cplusplus)
+extern "C" {
+#endif
+
 typedef struct trace_task_manager_t trace_task_manager_t;
 typedef void(trace_task_manager_callback)(const char *, int, void *);
 
@@ -33,5 +37,9 @@ void trace_task_manager_count_insertions(trace_task_manager_t *,
                                          trace_task_manager_callback *, void *);
 
 size_t trace_task_manager_pool_size(trace_task_manager_t *, const char *);
+
+#if defined(__cplusplus)
+}
+#endif
 
 #endif // OTTER_TRACE_TASK_MANAGER_PUBLIC_H

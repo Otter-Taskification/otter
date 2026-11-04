@@ -103,3 +103,24 @@ gtest_discover_tests(stack_test)
 gtest_discover_tests(string_registry_test)
 gtest_discover_tests(vptr_manager_test)
 gtest_discover_tests(trace_task_manager_test)
+
+add_executable(
+    trace_task_graph_test_event_attributes
+    trace_task_graph_test_event_attributes.cpp
+)
+target_include_directories(
+    trace_task_graph_test_event_attributes
+    PRIVATE
+    "${PROJECT_SOURCE_DIR}/include"
+    "${PROJECT_BINARY_DIR}/include"
+    "${PROJECT_SOURCE_DIR}"
+)
+target_link_libraries(
+    trace_task_graph_test_event_attributes
+    gtest_main
+    otter-trace
+    $<TARGET_OBJECTS:otter-dtype>
+    OTF2::otf2
+    pthread
+)
+gtest_discover_tests(trace_task_graph_test_event_attributes)

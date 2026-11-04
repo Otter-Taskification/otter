@@ -85,6 +85,13 @@
             }
         },
         {
+            "name": "build-with-tests",
+            "hidden": true,
+            "environment": {
+                "WITH_UNIT_TESTS": "ON"
+            }
+        },
+        {
             "name": "build-shared-libs",
             "hidden": true,
             "environment": {

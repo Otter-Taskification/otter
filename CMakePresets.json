@@ -23,6 +23,20 @@
             }
         },
         {
+            "name": "clang-dev-tests",
+            "displayName": "Clang (dev, unit tests)",
+            "inherits": [
+                "common",
+                "compiler-clang",
+                "build-debug",
+                "build-with-tests"
+            ],
+            "cacheVariables": {
+                "CMAKE_C_FLAGS": "-std=c11 -g3 -Wall -Wextra -fsanitize-trap=undefined",
+                "CMAKE_CXX_FLAGS": "-std=c++17 -g3 -Wall -Wextra -fsanitize-trap=undefined"
+            }
+        },
+        {
             "name": "clang-release",
             "displayName": "Clang (release)",
             "inherits": [
@@ -211,6 +225,10 @@
         {
             "name": "clang-dev",
             "configurePreset": "clang-dev"
+        },
+        {
+            "name": "clang-dev-tests",
+            "configurePreset": "clang-dev-tests"
         },
         {
             "name": "clang-release",

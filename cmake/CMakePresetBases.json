@@ -13,7 +13,8 @@
             "binaryDir": "${sourceDir}/build/${presetName}",
             "cacheVariables": {
                 "CMAKE_Fortran_FLAGS": "-ffree-line-length-512",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "CMAKE_PREFIX_PATH": "${sourceDir}/build-otf2/2.3;${sourceDir}/build-otf2;/opt/otf2"
             }
         },
         {

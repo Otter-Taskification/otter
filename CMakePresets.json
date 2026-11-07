@@ -306,5 +306,12 @@
             "name": "intel-debug-asan",
             "configurePreset": "intel-debug-asan"
         }
+    ],
+    "testPresets": [
+        {
+            "name": "clang-dev-tests",
+            "configurePreset": "clang-dev-tests",
+            "output": { "outputOnFailure": true }
+        }
     ]
 }

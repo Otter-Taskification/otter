@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-Issues and specs live as local markdown files under `.scratch/`. See `docs/agents/issue-tracker.md`.
+Issues and specs live as local markdown files under `scratch/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -21,4 +21,8 @@ When interacting with the git repository (e.g. creating commits, reviewing the l
 ### Working with OTF2
 
 For the location of the OTF2 dependency, key headers, and reference examples, see `docs/agents/otf2.md`.
+
+### High-level Project Structure
+
+For an overview of the structure of the Otter library, see `docs/agents/architecture.md`. Start here when you need to explore the architecture of Otter.
 

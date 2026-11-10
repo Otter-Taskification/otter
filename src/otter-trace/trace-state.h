@@ -45,6 +45,7 @@ typedef struct trace_state_t {
     uint64_t uint64_refs[NUM_REF_TYPES];
     uint32_t uint32_refs[NUM_REF_TYPES];
     uint64_t timestamp_datum;
+    uint64_t task_context_id;
   } ref_generators;
 } trace_state_t;
 
@@ -53,7 +54,7 @@ trace_state_t state = {
     {NULL},                            // archive
     {NULL, PTHREAD_MUTEX_INITIALIZER}, // global_def_writer
     {NULL, PTHREAD_MUTEX_INITIALIZER}, // strings
-    {{0}, {0}, 0}                      // ref_generators
+    {{0}, {0}, 0, 0}                   // ref_generators
 };
 #else
 extern trace_state_t state;

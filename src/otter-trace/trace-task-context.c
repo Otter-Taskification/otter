@@ -13,6 +13,7 @@
 #include "public/otter-common.h"
 #include "public/otter-trace/trace-task-context-interface.h"
 #include "public/otter-version.h"
+#include "trace-state.h"
 #include <assert.h>
 #include <limits.h>
 #include <otf2/otf2.h>
@@ -38,12 +39,18 @@ otter_task_context *otterTaskContext_alloc(void) {
   return task;
 }
 
-static unique_id_t unique_id = 0;
-
-void otterTaskContext_init(otter_task_context *task, otter_task_context *parent,
-                           int flavour, otter_src_ref_t init_location) {
+void otterTaskContext_init(trace_state_t *state, otter_task_context *task,
+                           otter_task_context *parent, int flavour,
+                           otter_src_ref_t init_location) {
   assert(task != NULL);
-  task->task_context_id = __sync_fetch_and_add(&unique_id, 1L);
+  if (state != NULL) {
+    task->task_context_id =
+        __sync_fetch_and_add(&state->ref_generators.task_context_id, 1L);
+  } else {
+    extern trace_state_t state;
+    task->task_context_id =
+        __sync_fetch_and_add(&state.ref_generators.task_context_id, 1L);
+  }
   task->flavour = flavour;
   task->init_location = init_location;
   task->label = OTTER_STRING_UNDEFINED;

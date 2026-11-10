@@ -18,6 +18,8 @@
 #include "api/otter-task-graph/otter-task-graph.h" // for otter_task_context typedef and otter_endpoint_t
 #include "public/otter-common.h"
 
+typedef struct trace_state_t trace_state_t;
+
 /**
  * @brief Allocate an uninitialised otter_task_context.
  *
@@ -29,12 +31,14 @@ otter_task_context *otterTaskContext_alloc(void);
  * @brief Initialise task as a child of parent. If parent is NULL, task is an
  * orphan i.e. with undefined parent.
  *
+ * @param state The active trace_state_t instance.
  * @param task The task to initialise. Must not be NULL.
  * @param parent The parent of `task`, or NULL if `task` has no parent.
  * @param flavour The flavour of the new task.
  */
-void otterTaskContext_init(otter_task_context *task, otter_task_context *parent,
-                           int flavour, otter_src_ref_t init_location);
+void otterTaskContext_init(trace_state_t *state, otter_task_context *task,
+                           otter_task_context *parent, int flavour,
+                           otter_src_ref_t init_location);
 
 /**
  * @brief Delete a task context.

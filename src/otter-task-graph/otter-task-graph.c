@@ -229,7 +229,7 @@ otter_task_context *otterTaskInitialise(otter_task_context *parent, int flavour,
 
     LOG_INFO_SRC(file, line, "task-create: parent=%" PRIxPTR " child=%" PRIxPTR, (uintptr_t)parent, (uintptr_t)task);
 
-    otterTaskContext_init(task, parent, flavour, init_ref);
+    otterTaskContext_init(NULL, task, parent, flavour, init_ref);
     va_list args;
     va_start(args, format);
     otter_register_task_label_va_list(task, add_to_pool == otter_add_to_pool ? true : false, format, args);

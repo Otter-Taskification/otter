@@ -19,12 +19,9 @@
 #include "public/otter-trace/trace-parallel-data.h"
 #include "public/otter-trace/trace-task-data.h"
 #include "public/otter-trace/trace-thread-data.h"
-#include "public/otter-trace/trace-initialise.h"
 
 /* Static function prototypes */
 static void print_resource_usage(void);
-
-static trace_state_t *g_ompt_trace_state = NULL;
 
 /* OMPT entrypoint signatures */
 ompt_get_thread_data_t get_thread_data;
@@ -80,14 +77,13 @@ otter_opt_t *tool_setup(tool_callbacks_t *callbacks,
   LOG_INFO("%-30s %s", ENV_VAR_TRACE_OUTPUT, opt.tracename);
   LOG_INFO("%-30s %s", ENV_VAR_APPEND_HOST, opt.append_hostname ? "Yes" : "No");
 
-  g_ompt_trace_state = trace_initialise(&opt);
+  trace_initialise(&opt);
 
   return &opt;
 }
 
 void tool_finalise(ompt_data_t *tool_data) {
-  trace_finalise(g_ompt_trace_state);
-  g_ompt_trace_state = NULL;
+  trace_finalise();
   print_resource_usage();
 
   otter_opt_t *opt = tool_data->ptr;
@@ -136,7 +132,7 @@ static void on_ompt_callback_thread_begin(ompt_thread_t thread_type,
     otter_thread_type = otter_thread_unknown;
     break;
   }
-  thread_data_t *thread_data = new_thread_data(NULL, otter_thread_type);
+  thread_data_t *thread_data = new_thread_data(otter_thread_type);
   thread->ptr = thread_data;
 
   LOG_DEBUG("[t=%lu] (event) thread-begin", thread_data->id);

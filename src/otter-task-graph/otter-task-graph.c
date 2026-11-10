@@ -19,6 +19,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "public/config.h"
@@ -44,41 +45,47 @@ struct thread_data_queue {
     pthread_mutex_t lock;
 };
 
+struct otter_task_graph_state {
+    trace_state_t *trace_state;
+    otter_opt_t opt;
+    otter_task_context *root_task;
+    otter_task_context *phase_task;
+    pthread_mutex_t task_manager_mutex;
+    trace_task_manager_t *task_manager;
+    struct thread_data_queue thread_queue;
+};
+
+static struct otter_task_graph_state g_otter_state = {
+    .trace_state = NULL,
+    .opt = {.hostname = NULL, .tracename = NULL, .tracepath = NULL, .archive_name = NULL, .append_hostname = false},
+    .root_task = NULL,
+    .phase_task = NULL,
+    .task_manager_mutex = PTHREAD_MUTEX_INITIALIZER,
+    .task_manager = NULL,
+    .thread_queue = {.instance = NULL, .lock = PTHREAD_MUTEX_INITIALIZER},
+};
+
 static trace_task_manager_callback debug_print_count;
 static trace_task_manager_callback debug_store_count_in_queue;
 
-/* detect environment variables */
-static otter_opt_t opt = {
-    .hostname = NULL, .tracename = NULL, .tracepath = NULL, .archive_name = NULL, .append_hostname = false};
-
-// The implicit root task
-static otter_task_context *root_task = NULL;
-static otter_task_context *phase_task = NULL;
-
-// TODO: move into trace_state_t
-static pthread_mutex_t task_manager_mutex = PTHREAD_MUTEX_INITIALIZER;
-static trace_task_manager_t *task_manager = NULL;
-#define TASK_MANAGER_LOCK() pthread_mutex_lock(&task_manager_mutex)
-#define TASK_MANAGER_UNLOCK() pthread_mutex_unlock(&task_manager_mutex)
+#define TASK_MANAGER_LOCK() pthread_mutex_lock(&g_otter_state.task_manager_mutex)
+#define TASK_MANAGER_UNLOCK() pthread_mutex_unlock(&g_otter_state.task_manager_mutex)
 
 // per-thread state
 static thread_local thread_data_t *thread_data = NULL;
 
-// store per-thread state for clean-up at finalisation
-static struct thread_data_queue thread_queue = {.instance = NULL, .lock = PTHREAD_MUTEX_INITIALIZER};
-
 static inline thread_data_t *get_thread_data(void) {
     if (thread_data == NULL) {
-        thread_data = new_thread_data(NULL, otter_thread_worker);
+        thread_data = new_thread_data(g_otter_state.trace_state, otter_thread_worker);
         LOG_DEBUG("allocate thread-local data for thread %" PRIu64, thread_data->id);
         // add to shared queue for later clean-up
 
-        pthread_mutex_lock(&thread_queue.lock);
-        if (thread_queue.instance == NULL) {
-            thread_queue.instance = queue_create();
+        pthread_mutex_lock(&g_otter_state.thread_queue.lock);
+        if (g_otter_state.thread_queue.instance == NULL) {
+            g_otter_state.thread_queue.instance = queue_create();
         }
-        queue_push(thread_queue.instance, (data_item_t){.ptr = thread_data});
-        pthread_mutex_unlock(&thread_queue.lock);
+        queue_push(g_otter_state.thread_queue.instance, (data_item_t){.ptr = thread_data});
+        pthread_mutex_unlock(&g_otter_state.thread_queue.lock);
     }
     return thread_data;
 }
@@ -93,10 +100,10 @@ static void otter_register_task_label_va_list(otter_task_context *task, bool add
     if (add_to_task_manager) {
         LOG_DEBUG("register task with label: %s", label_buffer);
         TASK_MANAGER_LOCK();
-        trace_task_manager_add_task(task_manager, &label_buffer[0], task);
+        trace_task_manager_add_task(g_otter_state.task_manager, &label_buffer[0], task);
         TASK_MANAGER_UNLOCK();
     }
-    otter_string_ref_t task_label_ref = get_string_ref(&label_buffer[0]);
+    otter_string_ref_t task_label_ref = get_string_ref(g_otter_state.trace_state, &label_buffer[0]);
     otterTaskContext_set_task_label_ref(task, task_label_ref);
 }
 
@@ -106,26 +113,26 @@ void otterTraceInitialise(const char *file, const char *func, int line) {
     static char host[HOST_NAME_MAX + 1] = {0};
     gethostname(host, HOST_NAME_MAX);
 
-    opt.hostname = host;
-    opt.tracename = getenv(ENV_VAR_TRACE_OUTPUT);
-    opt.tracepath = getenv(ENV_VAR_TRACE_PATH);
-    opt.append_hostname = getenv(ENV_VAR_APPEND_HOST) == NULL ? false : true;
-    opt.event_model = otter_event_model_task_graph;
+    g_otter_state.opt.hostname = host;
+    g_otter_state.opt.tracename = getenv(ENV_VAR_TRACE_OUTPUT);
+    g_otter_state.opt.tracepath = getenv(ENV_VAR_TRACE_PATH);
+    g_otter_state.opt.append_hostname = getenv(ENV_VAR_APPEND_HOST) == NULL ? false : true;
+    g_otter_state.opt.event_model = otter_event_model_task_graph;
 
     /* Apply defaults if variables not provided */
-    if (opt.tracename == NULL)
-        opt.tracename = DEFAULT_OTF2_TRACE_OUTPUT;
-    if (opt.tracepath == NULL)
-        opt.tracepath = DEFAULT_OTF2_TRACE_PATH;
+    if (g_otter_state.opt.tracename == NULL)
+        g_otter_state.opt.tracename = DEFAULT_OTF2_TRACE_OUTPUT;
+    if (g_otter_state.opt.tracepath == NULL)
+        g_otter_state.opt.tracepath = DEFAULT_OTF2_TRACE_PATH;
 
     LOG("Otter environment variables:");
-    LOG("%-30s %s", "host", opt.hostname);
-    LOG("%-30s %s", ENV_VAR_TRACE_PATH, opt.tracepath);
-    LOG("%-30s %s", ENV_VAR_TRACE_OUTPUT, opt.tracename);
-    LOG("%-30s %s", ENV_VAR_APPEND_HOST, opt.append_hostname ? "Yes" : "No");
+    LOG("%-30s %s", "host", g_otter_state.opt.hostname);
+    LOG("%-30s %s", ENV_VAR_TRACE_PATH, g_otter_state.opt.tracepath);
+    LOG("%-30s %s", ENV_VAR_TRACE_OUTPUT, g_otter_state.opt.tracename);
+    LOG("%-30s %s", ENV_VAR_APPEND_HOST, g_otter_state.opt.append_hostname ? "Yes" : "No");
 
-    trace_initialise(&opt);
-    task_manager = trace_task_manager_alloc();
+    g_otter_state.trace_state = trace_initialise(&g_otter_state.opt);
+    g_otter_state.task_manager = trace_task_manager_alloc();
 
     // Write the definition of a dummy location
     // trace_write_location_definition(...)? or simply via
@@ -146,13 +153,13 @@ void otterTraceInitialise(const char *file, const char *func, int line) {
 
     // Only store the root task once we're done here so we don't accdentally write
     // an event where it is its own parent
-    root_task = task;
+    g_otter_state.root_task = task;
 
     // The thread which initialised Otter is considered the main thread
     get_thread_data()->is_master_thread = true;
 
     LOG_INFO_SRC(file, line, "main thread (%" PRIu64 ") started root task: %" PRIxPTR, get_thread_data()->id,
-                 (uintptr_t)root_task);
+                 (uintptr_t)g_otter_state.root_task);
     // don't actually track the root task as the active task
     otterSetActiveTask(NULL);
 
@@ -163,17 +170,17 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
     // Finalise arhchive
     LOG_DEBUG("=== finalising archive ===");
 
-    if (phase_task != NULL) {
+    if (g_otter_state.phase_task != NULL) {
         otterPhaseEnd(file, func, line);
     }
 
     // TODO: add implicit synchronisation for root_task here.
 
-    otterTaskEnd(root_task, NULL, file, func, line);
+    otterTaskEnd(g_otter_state.root_task, NULL, file, func, line);
 
 #if DEBUG_LEVEL >= 3
     otter_queue_t *queue = queue_create();
-    trace_task_manager_count_insertions(task_manager, debug_store_count_in_queue, (void *)queue);
+    trace_task_manager_count_insertions(g_otter_state.task_manager, debug_store_count_in_queue, (void *)queue);
     const char *label = NULL;
     uint64_t count = 0;
     while (queue_pop(queue, (data_item_t *)&label)) {
@@ -183,22 +190,26 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
     queue_destroy(queue, false, NULL);
 #endif
 
-    trace_task_manager_free(task_manager);
+    trace_task_manager_free(g_otter_state.task_manager);
 
     // destroy any accumulated thread data
-    void *thread_data = NULL;
-    while (queue_pop(thread_queue.instance, (data_item_t *)&thread_data)) {
-        LOG_DEBUG("destroy thread data %p", thread_data);
-        thread_destroy(thread_data);
+    void *t_data = NULL;
+    while (queue_pop(g_otter_state.thread_queue.instance, (data_item_t *)&t_data)) {
+        LOG_DEBUG("destroy thread data %p", t_data);
+        thread_destroy(t_data);
     }
-    queue_destroy(thread_queue.instance, false, NULL);
+    queue_destroy(g_otter_state.thread_queue.instance, false, NULL);
 
     trace_task_graph_finalise();
-    trace_finalise();
+    trace_finalise(g_otter_state.trace_state);
 
     char trace_folder[PATH_MAX] = {0};
-    realpath(opt.tracepath, &trace_folder[0]);
-    fprintf(stderr, "%s%s/%s\n", "OTTER_TRACE_FOLDER:", trace_folder, opt.archive_name);
+    realpath(g_otter_state.opt.tracepath, &trace_folder[0]);
+    fprintf(stderr, "%s%s/%s\n", "OTTER_TRACE_FOLDER:", trace_folder, g_otter_state.opt.archive_name);
+
+    memset(&g_otter_state, 0, sizeof(g_otter_state));
+    pthread_mutex_init(&g_otter_state.task_manager_mutex, NULL);
+    pthread_mutex_init(&g_otter_state.thread_queue.lock, NULL);
     return;
 }
 
@@ -208,7 +219,7 @@ otter_task_context *otterTaskInitialise(otter_task_context *parent, int flavour,
     LOG_DEBUG("%s:%d in %s", file, line, func);
     otter_task_context *task = otterTaskContext_alloc();
     otter_src_ref_t init_ref =
-        get_source_location_ref((otter_src_location_t){.file = file, .func = func, .line = line});
+        get_source_location_ref(g_otter_state.trace_state, (otter_src_location_t){.file = file, .func = func, .line = line});
 
     // ignore whatever was passed in, unless it was explicitly NULL
     if (parent != NULL) {
@@ -218,10 +229,10 @@ otter_task_context *otterTaskInitialise(otter_task_context *parent, int flavour,
     // If no parent given, set the current phase (or root) task as the parent.
     // Only the implicit root task may have a NULL parent.
     if (parent == NULL) {
-        if (phase_task != NULL) {
-            parent = phase_task;
-        } else if (root_task != NULL) {
-            parent = root_task;
+        if (g_otter_state.phase_task != NULL) {
+            parent = g_otter_state.phase_task;
+        } else if (g_otter_state.root_task != NULL) {
+            parent = g_otter_state.root_task;
         } else {
             parent = NULL;
         }
@@ -229,7 +240,7 @@ otter_task_context *otterTaskInitialise(otter_task_context *parent, int flavour,
 
     LOG_INFO_SRC(file, line, "task-create: parent=%" PRIxPTR " child=%" PRIxPTR, (uintptr_t)parent, (uintptr_t)task);
 
-    otterTaskContext_init(NULL, task, parent, flavour, init_ref);
+    otterTaskContext_init(g_otter_state.trace_state, task, parent, flavour, init_ref);
     va_list args;
     va_start(args, format);
     otter_register_task_label_va_list(task, add_to_pool == otter_add_to_pool ? true : false, format, args);
@@ -252,17 +263,17 @@ void otterTaskCreate(otter_task_context *task, otter_task_context *parent, const
     // If no parent given, set the current phase (or root) task as the parent.
     // Only the implicit root task may have a NULL parent.
     if (parent == NULL) {
-        if (phase_task != NULL) {
-            parent = phase_task;
-        } else if (root_task != NULL) {
-            parent = root_task;
+        if (g_otter_state.phase_task != NULL) {
+            parent = g_otter_state.phase_task;
+        } else if (g_otter_state.root_task != NULL) {
+            parent = g_otter_state.root_task;
         } else {
             parent = NULL;
         }
     }
 
     otter_src_ref_t create_ref =
-        get_source_location_ref((otter_src_location_t){.file = file, .func = func, .line = line});
+        get_source_location_ref(g_otter_state.trace_state, (otter_src_location_t){.file = file, .func = func, .line = line});
 
     unique_id_t parent_id = otterTaskContext_get_task_context_id(parent);
     unique_id_t child_id = otterTaskContext_get_task_context_id(task);
@@ -302,7 +313,7 @@ otter_task_context *otterTaskStart(otter_task_context *task, const char *file, c
         otterSuspendActiveTask(otter_sync_yield, file, func, line);
     }
     assert(get_thread_data()->active_task == NULL);
-    if (task != phase_task) {
+    if (task != g_otter_state.phase_task) {
         otterSetActiveTask(task);
     }
 
@@ -316,7 +327,7 @@ otter_task_context *otterTaskStart(otter_task_context *task, const char *file, c
     task_attr.init = otterTaskContext_get_init_location_ref(task);
     LOG_DEBUG("[%lu] begin task (child of %lu)", task_attr.id, task_attr.parent_id);
     otter_src_ref_t start_ref =
-        get_source_location_ref((otter_src_location_t){.file = file, .func = func, .line = line});
+        get_source_location_ref(g_otter_state.trace_state, (otter_src_location_t){.file = file, .func = func, .line = line});
     trace_graph_event_task_begin(get_thread_data()->location, otterTaskContext_get_task_context_id(task), start_ref,
                                  get_thread_data()->tid);
 
@@ -335,10 +346,10 @@ void otterTaskEnd(otter_task_context *completed, otter_task_context *resumed, co
      *
      */
 
-    if (completed == root_task) {
+    if (completed == g_otter_state.root_task) {
         assert(get_thread_data()->is_master_thread);
         assert(get_thread_data()->active_task == NULL);
-    } else if (completed == phase_task) {
+    } else if (completed == g_otter_state.phase_task) {
         assert(get_thread_data()->is_master_thread);
         assert(get_thread_data()->active_task == NULL);
     } else {
@@ -349,7 +360,7 @@ void otterTaskEnd(otter_task_context *completed, otter_task_context *resumed, co
     LOG_DEBUG("[%lu] end task", otterTaskContext_get_task_context_id(completed));
     LOG_INFO_SRC(file, line, "task-end: task=%" PRIxPTR, (uintptr_t)completed);
 
-    otter_src_ref_t end_ref = get_source_location_ref((otter_src_location_t){.file = file, .func = func, .line = line});
+    otter_src_ref_t end_ref = get_source_location_ref(g_otter_state.trace_state, (otter_src_location_t){.file = file, .func = func, .line = line});
     trace_graph_event_task_end(get_thread_data()->location, otterTaskContext_get_task_context_id(completed), end_ref,
                                get_thread_data()->tid);
     otterTaskContext_delete(completed);
@@ -381,7 +392,7 @@ otter_task_context *otterTaskPopLabel(const char *format, ...) {
     va_end(args);
     LOG_DEBUG("pop task with label: %s", label_buffer);
     TASK_MANAGER_LOCK();
-    otter_task_context *task = trace_task_manager_pop_task(task_manager, label_buffer);
+    otter_task_context *task = trace_task_manager_pop_task(g_otter_state.task_manager, label_buffer);
     TASK_MANAGER_UNLOCK();
     return task;
 }
@@ -397,14 +408,14 @@ otter_task_context *otterTaskBorrowLabel(const char *format, ...) {
     va_end(args);
     LOG_DEBUG("pop task with label: %s", label_buffer);
     TASK_MANAGER_LOCK();
-    otter_task_context *task = trace_task_manager_borrow_task(task_manager, label_buffer);
+    otter_task_context *task = trace_task_manager_borrow_task(g_otter_state.task_manager, label_buffer);
     TASK_MANAGER_UNLOCK();
     return task;
 }
 
 size_t otterTaskGetPoolSize(const char *format) {
     TASK_MANAGER_LOCK();
-    size_t size = trace_task_manager_pool_size(task_manager, format);
+    size_t size = trace_task_manager_pool_size(g_otter_state.task_manager, format);
     TASK_MANAGER_UNLOCK();
     return size;
 }
@@ -413,7 +424,7 @@ void i_otterSynchroniseTasksRecordEvent(otter_task_context *task, otter_task_syn
                                         const char *file, const char *func, int line) {
     assert(task != NULL);
     otter_src_location_t src = {.file = file, .func = func, .line = line};
-    otter_src_ref_t src_ref = get_source_location_ref(src);
+    otter_src_ref_t src_ref = get_source_location_ref(g_otter_state.trace_state, src);
     trace_sync_region_attr_t sync_attr;
     sync_attr.type = otter_sync_region_taskwait;
     sync_attr.sync_descendant_tasks = mode == otter_sync_descendants ? true : false;
@@ -429,10 +440,10 @@ otter_task_context *otterSuspendActiveTask(otter_task_sync_t mode, const char *f
     otter_task_context *suspended = get_thread_data()->active_task;
 
     //! the phase/root tasks should never be the active task of a thread
-    if (phase_task != NULL) {
-        assert(suspended != phase_task);
+    if (g_otter_state.phase_task != NULL) {
+        assert(suspended != g_otter_state.phase_task);
     }
-    assert(suspended != root_task);
+    assert(suspended != g_otter_state.root_task);
 
     // set active task to NULL (i.e. switch to implicit task)
     otterSetActiveTask(NULL);
@@ -441,7 +452,7 @@ otter_task_context *otterSuspendActiveTask(otter_task_sync_t mode, const char *f
     if (suspended != NULL) {
         i_otterSynchroniseTasksRecordEvent(suspended, mode, otter_endpoint_enter, file, func, line);
     } else {
-        i_otterSynchroniseTasksRecordEvent((phase_task ? phase_task : root_task), mode, otter_endpoint_enter, file,
+        i_otterSynchroniseTasksRecordEvent((g_otter_state.phase_task ? g_otter_state.phase_task : g_otter_state.root_task), mode, otter_endpoint_enter, file,
                                            func, line);
     }
     return suspended;
@@ -452,10 +463,10 @@ otter_task_context *otterResumeSuspendedTask(otter_task_context *task, otter_tas
     // thread's active task must be NULL when switching back to a task
     assert(get_thread_data()->active_task == NULL);
     // fall back to phase or root task
-    otter_task_context *resumed = task ? task : (phase_task ? phase_task : root_task);
+    otter_task_context *resumed = task ? task : (g_otter_state.phase_task ? g_otter_state.phase_task : g_otter_state.root_task);
     i_otterSynchroniseTasksRecordEvent(resumed, mode, otter_endpoint_leave, file, func, line);
     // resume the given task, unless it is the phase task or the root task
-    if ((resumed == phase_task) || (resumed == root_task)) {
+    if ((resumed == g_otter_state.phase_task) || (resumed == g_otter_state.root_task)) {
         resumed = NULL;
     } else {
         otterSetActiveTask(resumed);
@@ -470,16 +481,16 @@ void otterTraceStop(void) { LOG_DEBUG("not currently implemented - ignored"); }
 void otterPhaseBegin(const char *name, const char *file, const char *func, int line) {
 #if OTTER_USE_PHASES
     assert(name != NULL);
-    assert(phase_task == NULL);
-    assert(root_task != NULL);
+    assert(g_otter_state.phase_task == NULL);
+    assert(g_otter_state.root_task != NULL);
     assert(get_thread_data()->is_master_thread);
     assert(get_thread_data()->active_task == NULL);
 
-    phase_task = otterTaskInitialise(root_task, 0, otter_no_add_to_pool, true, file, func, line,
+    g_otter_state.phase_task = otterTaskInitialise(g_otter_state.root_task, 0, otter_no_add_to_pool, true, file, func, line,
                                      "OTTER PHASE: \"%s\" (%s:%d)", name, func, line);
-    unique_id_t phase_id = otterTaskContext_get_task_context_id(phase_task);
+    unique_id_t phase_id = otterTaskContext_get_task_context_id(g_otter_state.phase_task);
     LOG_DEBUG("<phase-begin %lu> OTTER PHASE: \"%s\" (%s:%d in %s)", phase_id, name, file, line, func);
-    otterTaskStart(phase_task, file, func, line);
+    otterTaskStart(g_otter_state.phase_task, file, func, line);
 
     // don't actually track the phase as the active task
     otterSetActiveTask(NULL);
@@ -493,14 +504,14 @@ void otterPhaseBegin(const char *name, const char *file, const char *func, int l
 
 void otterPhaseEnd(const char *file, const char *func, int line) {
 #if OTTER_USE_PHASES
-    assert(phase_task != NULL);
+    assert(g_otter_state.phase_task != NULL);
     assert(get_thread_data()->is_master_thread);
     assert(get_thread_data()->active_task == NULL);
 
-    unique_id_t phase_id = otterTaskContext_get_task_context_id(phase_task);
+    unique_id_t phase_id = otterTaskContext_get_task_context_id(g_otter_state.phase_task);
     LOG_DEBUG("<phase-end %lu> (%s:%d in %s)", phase_id, file, line, func);
-    otterTaskEnd(phase_task, NULL, file, func, line);
-    phase_task = NULL;
+    otterTaskEnd(g_otter_state.phase_task, NULL, file, func, line);
+    g_otter_state.phase_task = NULL;
 
     // All phases are implicitly synchronised to indicate that they must happen sequentially
     // so record a synchronisation point in the root task
@@ -517,7 +528,7 @@ void otterPhaseEnd(const char *file, const char *func, int line) {
 
 void otterPhaseSwitch(const char *name, const char *file, const char *func, int line) {
 #if OTTER_USE_PHASES
-    if (phase_task != NULL) {
+    if (g_otter_state.phase_task != NULL) {
         otterPhaseEnd(file, func, line);
     }
     otterPhaseBegin(name, file, func, line);
@@ -532,8 +543,8 @@ otter_task_context *otterGetActiveTask(void) { return get_thread_data()->active_
 void otterSetActiveTask(otter_task_context *task) {
     LOG_INFO("set active task: tid=%d, task=%p", get_thread_data()->tid, task);
     if (task != NULL) {
-        assert(task != phase_task);
-        assert(task != root_task);
+        assert(task != g_otter_state.phase_task);
+        assert(task != g_otter_state.root_task);
     }
     get_thread_data()->active_task = task;
 }

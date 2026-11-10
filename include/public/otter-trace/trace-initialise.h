@@ -13,18 +13,18 @@
 #define OTTER_TRACE_INIT_H
 
 #include "public/otter-common.h"
+#include "public/otter-trace/trace-state.h"
 #include <stdbool.h>
-// #include "public/otter-trace/trace-state.h"
 
 /**
- * @brief Initialise otter-trace according to the given options. Store the state
- * in `state`.
+ * @brief Initialise otter-trace according to the given options. Returns allocated
+ * trace state instance.
  */
-bool trace_initialise(otter_opt_t *opt);
+trace_state_t *trace_initialise(otter_opt_t *opt);
 
 /**
- * @brief Finalise the provided otter-trace state
+ * @brief Finalise the provided otter-trace state and free it.
  */
-bool trace_finalise(void);
+bool trace_finalise(trace_state_t *state);
 
 #endif // OTTER_TRACE_INIT_H

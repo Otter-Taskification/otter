@@ -9,7 +9,6 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#define OTTER_TRACE_STATE_GLOBAL_DECL
 #include "trace-state.h"
 #include "trace-static-constants.h"
 #include "trace-unique-refs.h"
@@ -28,7 +27,7 @@ static void write_str_ref_cbk(const char *s, OTF2_StringRef ref,
  */
 static void trace_copy_proc_maps(otter_opt_t *opt);
 
-bool trace_initialise(otter_opt_t *opt) {
+trace_state_t *trace_initialise(otter_opt_t *opt) {
   // Determine the archive name from the options
   static char archive_name[default_name_buf_sz + 1] = {0};
   char *p = &archive_name[0];
@@ -62,16 +61,31 @@ bool trace_initialise(otter_opt_t *opt) {
   /* Store archive name in options struct */
   opt->archive_name = &archive_name[0];
 
-  bool archive_initialised = trace_initialise_archive(
-      &archive_path[0], opt->archive_name, opt->event_model,
-      &state.archive.instance, &state.global_def_writer.instance);
+  trace_state_t *state = calloc(1, sizeof(*state));
+  if (state == NULL) {
+    LOG_ERROR("Failed to allocate trace_state_t");
+    return NULL;
+  }
+  pthread_mutex_init(&state->global_def_writer.lock, NULL);
+  pthread_mutex_init(&state->strings.lock, NULL);
 
-  state.strings.instance =
-      string_registry_make_with_context(get_unique_str_ref_void, &state);
+  bool archive_initialised = trace_initialise_archive(
+      state, &archive_path[0], opt->archive_name, opt->event_model,
+      &state->archive.instance, &state->global_def_writer.instance);
+
+  if (!archive_initialised) {
+    pthread_mutex_destroy(&state->global_def_writer.lock);
+    pthread_mutex_destroy(&state->strings.lock);
+    free(state);
+    return NULL;
+  }
+
+  state->strings.instance =
+      string_registry_make_with_context(get_unique_str_ref_void, state);
 
   trace_copy_proc_maps(opt);
 
-  return archive_initialised;
+  return state;
 }
 
 static void trace_copy_proc_maps(otter_opt_t *opt) {
@@ -132,12 +146,19 @@ exit_error:
   return;
 }
 
-bool trace_finalise(void) {
+bool trace_finalise(trace_state_t *state) {
+  if (state == NULL) {
+    LOG_ERROR("trace_finalise called with NULL state");
+    return false;
+  }
   LOG_DEBUG("=== Finalising trace ===");
-  string_registry_apply(state.strings.instance, write_str_ref_cbk,
-                        state.global_def_writer.instance);
-  string_registry_delete(state.strings.instance);
-  bool result = trace_finalise_archive(state.archive.instance);
+  string_registry_apply(state->strings.instance, write_str_ref_cbk,
+                        state->global_def_writer.instance);
+  string_registry_delete(state->strings.instance);
+  bool result = trace_finalise_archive(state, state->archive.instance);
+  pthread_mutex_destroy(&state->global_def_writer.lock);
+  pthread_mutex_destroy(&state->strings.lock);
+  free(state);
   return result;
 }
 

@@ -49,15 +49,4 @@ typedef struct trace_state_t {
   } ref_generators;
 } trace_state_t;
 
-#if defined(OTTER_TRACE_STATE_GLOBAL_DECL)
-trace_state_t state = {
-    {NULL},                            // archive
-    {NULL, PTHREAD_MUTEX_INITIALIZER}, // global_def_writer
-    {NULL, PTHREAD_MUTEX_INITIALIZER}, // strings
-    {{0}, {0}, 0, 0}                   // ref_generators
-};
-#else
-extern trace_state_t state;
-#endif
-
 #endif // OTTER_TRACE_STATE_IMPL_H

@@ -16,6 +16,13 @@
 #include "trace-types-as-labels.h"
 #include "trace-unique-refs.h"
 
+/* Temporary bridge until otter-ompt is refactored per ADR 0002 */
+__attribute__((weak)) trace_state_t *g_ompt_trace_state = NULL;
+static inline trace_state_t *get_ompt_trace_state(void) {
+    return g_ompt_trace_state;
+}
+
+
 /* Store values needed to register region definition (tasks, parallel regions,
    workshare constructs etc.) with OTF2 */
 typedef struct trace_region_def_t {
@@ -32,7 +39,7 @@ typedef struct trace_region_def_t {
 trace_region_def_t *trace_new_master_region(unique_id_t thread_id,
                                             unique_id_t encountering_task_id) {
   trace_region_def_t *new = malloc(sizeof(*new));
-  *new = (trace_region_def_t){.ref = get_unique_rgn_ref(&state),
+  *new = (trace_region_def_t){.ref = get_unique_rgn_ref(get_ompt_trace_state()),
                               .role = OTF2_REGION_ROLE_MASTER,
                               .type = trace_region_master,
                               .encountering_task_id = encountering_task_id,
@@ -47,7 +54,7 @@ trace_new_parallel_region(unique_id_t id, unique_id_t master,
                           unsigned int requested_parallelism) {
   trace_region_def_t *new = malloc(sizeof(*new));
   *new = (trace_region_def_t){
-      .ref = get_unique_rgn_ref(&state),
+      .ref = get_unique_rgn_ref(get_ompt_trace_state()),
       .role = OTF2_REGION_ROLE_PARALLEL,
       .type = trace_region_parallel,
       .encountering_task_id = encountering_task_id,
@@ -68,7 +75,7 @@ trace_region_def_t *trace_new_phase_region(otter_phase_region_t type,
                                            unique_id_t encountering_task_id,
                                            const char *phase_name) {
   trace_region_def_t *new = malloc(sizeof(*new));
-  *new = (trace_region_def_t){.ref = get_unique_rgn_ref(&state),
+  *new = (trace_region_def_t){.ref = get_unique_rgn_ref(get_ompt_trace_state()),
                               .role = OTF2_REGION_ROLE_CODE,
                               .type = trace_region_phase,
                               .encountering_task_id = encountering_task_id,
@@ -76,10 +83,10 @@ trace_region_def_t *trace_new_phase_region(otter_phase_region_t type,
                               .attr.phase = {.type = type, .name = 0}};
 
   if (phase_name != NULL) {
-    pthread_mutex_lock(&state.strings.lock);
+    pthread_mutex_lock(&get_ompt_trace_state()->strings.lock);
     new->attr.phase.name =
-        string_registry_insert(state.strings.instance, phase_name);
-    pthread_mutex_unlock(&state.strings.lock);
+        string_registry_insert(get_ompt_trace_state()->strings.instance, phase_name);
+    pthread_mutex_unlock(&get_ompt_trace_state()->strings.lock);
   } else {
     new->attr.phase.name = 0;
   }
@@ -114,7 +121,7 @@ trace_region_def_t *trace_new_sync_region(otter_sync_region_t stype,
     break;
   }
   *new = (trace_region_def_t){
-      .ref = get_unique_rgn_ref(&state),
+      .ref = get_unique_rgn_ref(get_ompt_trace_state()),
       .role = role,
       .type = trace_region_synchronise,
       .encountering_task_id = encountering_task_id,
@@ -143,7 +150,7 @@ trace_new_task_region(trace_region_def_t *parent_task_region, unique_id_t id,
 
   trace_region_def_t *new = malloc(sizeof(*new));
   *new = (trace_region_def_t){
-      .ref = get_unique_rgn_ref(&state),
+      .ref = get_unique_rgn_ref(get_ompt_trace_state()),
       .role = OTF2_REGION_ROLE_TASK,
       .type = trace_region_task,
       .rgn_stack = stack_create(),
@@ -166,12 +173,12 @@ trace_new_task_region(trace_region_def_t *parent_task_region, unique_id_t id,
   new->encountering_task_id = new->attr.task.parent_id;
 
   if (src_location != NULL) {
-    pthread_mutex_lock(&state.strings.lock);
+    pthread_mutex_lock(&get_ompt_trace_state()->strings.lock);
     new->attr.task.source_file_name_ref =
-        string_registry_insert(state.strings.instance, src_location->file);
+        string_registry_insert(get_ompt_trace_state()->strings.instance, src_location->file);
     new->attr.task.source_func_name_ref =
-        string_registry_insert(state.strings.instance, src_location->func);
-    pthread_mutex_unlock(&state.strings.lock);
+        string_registry_insert(get_ompt_trace_state()->strings.instance, src_location->func);
+    pthread_mutex_unlock(&get_ompt_trace_state()->strings.lock);
     new->attr.task.source_line_number = src_location->line;
   } else {
     new->attr.task.source_file_name_ref = 0;
@@ -211,7 +218,7 @@ trace_new_workshare_region(otter_work_t wstype, uint64_t count,
   default:
     break;
   }
-  *new = (trace_region_def_t){.ref = get_unique_rgn_ref(&state),
+  *new = (trace_region_def_t){.ref = get_unique_rgn_ref(get_ompt_trace_state()),
                               .role = role,
                               .type = trace_region_workshare,
                               .encountering_task_id = encountering_task_id,
@@ -545,15 +552,15 @@ void trace_region_write_definition(trace_region_def_t *region) {
   LOG_DEBUG("writing region definition %3u (type=%3d, role=%3u) %p",
             region->ref, region->type, region->role, region);
 
-  pthread_mutex_lock(&state.global_def_writer.lock);
-  OTF2_GlobalDefWriter *writer = state.global_def_writer.instance;
+  pthread_mutex_lock(&get_ompt_trace_state()->global_def_writer.lock);
+  OTF2_GlobalDefWriter *writer = get_ompt_trace_state()->global_def_writer.instance;
 
   switch (region->type) {
   case trace_region_parallel: {
     char region_name[default_name_buf_sz + 1] = {0};
     snprintf(region_name, default_name_buf_sz, "Parallel Region %lu",
              region->attr.parallel.id);
-    OTF2_StringRef region_name_ref = get_unique_str_ref(&state);
+    OTF2_StringRef region_name_ref = get_unique_str_ref(get_ompt_trace_state());
     OTF2_GlobalDefWriter_WriteString(writer, region_name_ref, region_name);
     OTF2_GlobalDefWriter_WriteRegion(
         writer, region->ref, region_name_ref, 0,
@@ -594,7 +601,7 @@ void trace_region_write_definition(trace_region_def_t *region) {
              : region->attr.task.type == otter_task_target   ? "target"
                                                              : "??",
              region->attr.task.id);
-    OTF2_StringRef task_name_ref = get_unique_str_ref(&state);
+    OTF2_StringRef task_name_ref = get_unique_str_ref(get_ompt_trace_state());
     OTF2_GlobalDefWriter_WriteString(writer, task_name_ref, task_name);
     OTF2_GlobalDefWriter_WriteRegion(
         writer, region->ref, task_name_ref, 0,
@@ -614,6 +621,6 @@ void trace_region_write_definition(trace_region_def_t *region) {
     LOG_ERROR("unexpected region type %d", region->type);
   }
   }
-  pthread_mutex_unlock(&state.global_def_writer.lock);
+  pthread_mutex_unlock(&get_ompt_trace_state()->global_def_writer.lock);
   return;
 }

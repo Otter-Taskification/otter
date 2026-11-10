@@ -25,6 +25,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <stdlib.h>
+#include <assert.h>
 
 typedef struct trace_location_def_t {
   trace_state_t *state;
@@ -47,18 +48,18 @@ trace_state_t *trace_location_get_state(trace_location_def_t *loc) {
 }
 
 trace_location_def_t *
-trace_new_location_definition(trace_state_t *state_in, unique_id_t id,
+trace_new_location_definition(trace_state_t *state, unique_id_t id,
                               otter_thread_t thread_type,
                               OTF2_LocationType loc_type,
                               OTF2_LocationGroupRef loc_grp) {
+  assert(state != NULL);
   trace_location_def_t *new = malloc(sizeof(*new));
-  trace_state_t *st = state_in != NULL ? state_in : &state;
 
-  *new = (trace_location_def_t){.state = st,
+  *new = (trace_location_def_t){.state = state,
                                 .id = id,
                                 .thread_type = thread_type,
                                 .events = 0,
-                                .ref = get_unique_loc_ref(st),
+                                .ref = get_unique_loc_ref(state),
                                 .type = loc_type,
                                 .location_group = loc_grp,
                                 .rgn_stack = stack_create(),
@@ -68,8 +69,8 @@ trace_new_location_definition(trace_state_t *state_in, unique_id_t id,
                                 .evt_writer = NULL,
                                 .def_writer = NULL};
 
-  new->evt_writer = OTF2_Archive_GetEvtWriter(st->archive.instance, new->ref);
-  new->def_writer = OTF2_Archive_GetDefWriter(st->archive.instance, new->ref);
+  new->evt_writer = OTF2_Archive_GetEvtWriter(state->archive.instance, new->ref);
+  new->def_writer = OTF2_Archive_GetDefWriter(state->archive.instance, new->ref);
 
   /* Thread location definition is written at thread-end (once all events
      counted) */
@@ -107,7 +108,8 @@ void trace_write_location_definition(trace_location_def_t *loc) {
     return;
   }
 
-  trace_state_t *st = loc->state != NULL ? loc->state : &state;
+  trace_state_t *st = loc->state;
+  assert(st != NULL);
   char location_name[default_name_buf_sz + 1] = {0};
   OTF2_StringRef location_name_ref = get_unique_str_ref(st);
   snprintf(location_name, default_name_buf_sz, "Thread %lu", loc->id);

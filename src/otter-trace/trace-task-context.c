@@ -43,14 +43,9 @@ void otterTaskContext_init(trace_state_t *state, otter_task_context *task,
                            otter_task_context *parent, int flavour,
                            otter_src_ref_t init_location) {
   assert(task != NULL);
-  if (state != NULL) {
-    task->task_context_id =
-        __sync_fetch_and_add(&state->ref_generators.task_context_id, 1L);
-  } else {
-    extern trace_state_t state;
-    task->task_context_id =
-        __sync_fetch_and_add(&state.ref_generators.task_context_id, 1L);
-  }
+  assert(state != NULL);
+  task->task_context_id =
+      __sync_fetch_and_add(&state->ref_generators.task_context_id, 1L);
   task->flavour = flavour;
   task->init_location = init_location;
   task->label = OTTER_STRING_UNDEFINED;

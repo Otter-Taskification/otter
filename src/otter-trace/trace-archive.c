@@ -29,8 +29,6 @@
 #include "trace-timestamp.h"
 #include "trace-unique-refs.h"
 
-uint64_t trace_archive_timestamp_datum = 0;
-
 /* Lookup tables mapping enum value to string ref */
 OTF2_StringRef attr_name_ref[n_attr_defined][2] = {0};
 OTF2_StringRef attr_label_ref[n_attr_label_defined] = {0};
@@ -44,10 +42,12 @@ static OTF2_FlushType pre_flush(void *userData, OTF2_FileType fileType,
 
 static OTF2_TimeStamp post_flush(void *userData, OTF2_FileType fileType,
                                  OTF2_LocationRef location) {
-  return get_timestamp();
+  trace_state_t *state = (trace_state_t *)userData;
+  return get_timestamp_with_datum(state != NULL ? state->ref_generators.timestamp_datum : 0);
 }
 
-bool trace_initialise_archive(const char *archive_path,
+bool trace_initialise_archive(trace_state_t *state,
+                              const char *archive_path,
                               const char *archive_name,
                               otter_event_model_t event_model,
                               OTF2_Archive **archive,
@@ -66,7 +66,7 @@ bool trace_initialise_archive(const char *archive_path,
   /* set flush callbacks */
   static OTF2_FlushCallbacks on_flush = {.otf2_pre_flush = pre_flush,
                                          .otf2_post_flush = post_flush};
-  OTF2_Archive_SetFlushCallbacks(_archive, &on_flush, NULL);
+  OTF2_Archive_SetFlushCallbacks(_archive, &on_flush, state);
 
   /* set serial (not MPI) collective callbacks */
   OTF2_Archive_SetSerialCollectiveCallbacks(_archive);
@@ -141,16 +141,16 @@ bool trace_initialise_archive(const char *archive_path,
   );
 
   /* write an empty string as the first entry so that string ref 0 is "" */
-  OTF2_GlobalDefWriter_WriteString(_defs, get_unique_str_ref(&state), "");
+  OTF2_GlobalDefWriter_WriteString(_defs, get_unique_str_ref(state), "");
 
   /* write Otter version string as 2nd entry so it is always at index 1 */
-  OTF2_GlobalDefWriter_WriteString(_defs, get_unique_str_ref(&state),
+  OTF2_GlobalDefWriter_WriteString(_defs, get_unique_str_ref(state),
                                    OTTER_VERSION_STRING);
 
   /* write global system tree */
   OTF2_SystemTreeNodeRef g_sys_tree_id = DEFAULT_SYSTEM_TREE;
-  OTF2_StringRef g_sys_tree_name = get_unique_str_ref(&state);
-  OTF2_StringRef g_sys_tree_class = get_unique_str_ref(&state);
+  OTF2_StringRef g_sys_tree_name = get_unique_str_ref(state);
+  OTF2_StringRef g_sys_tree_class = get_unique_str_ref(state);
   OTF2_GlobalDefWriter_WriteString(_defs, g_sys_tree_name, "Sytem Tree");
   OTF2_GlobalDefWriter_WriteString(_defs, g_sys_tree_class, "node");
   OTF2_GlobalDefWriter_WriteSystemTreeNode(_defs, g_sys_tree_id,
@@ -158,7 +158,7 @@ bool trace_initialise_archive(const char *archive_path,
                                            OTF2_UNDEFINED_SYSTEM_TREE_NODE);
 
   /* write global location group */
-  OTF2_StringRef g_loc_grp_name = get_unique_str_ref(&state);
+  OTF2_StringRef g_loc_grp_name = get_unique_str_ref(state);
   OTF2_LocationGroupRef g_loc_grp_id = DEFAULT_LOCATION_GRP;
   OTF2_GlobalDefWriter_WriteString(_defs, g_loc_grp_name, location_group_name);
   OTF2_GlobalDefWriter_WriteLocationGroup(_defs, g_loc_grp_id, g_loc_grp_name,
@@ -176,12 +176,12 @@ bool trace_initialise_archive(const char *archive_path,
   /* Populate lookup tables with unique string refs */
   int k = 0;
   for (k = 0; k < n_attr_defined; k++) {
-    attr_name_ref[k][0] = get_unique_str_ref(&state);
-    attr_name_ref[k][1] = get_unique_str_ref(&state);
+    attr_name_ref[k][0] = get_unique_str_ref(state);
+    attr_name_ref[k][1] = get_unique_str_ref(state);
   }
 
   for (k = 0; k < n_attr_label_defined; k++)
-    attr_label_ref[k] = get_unique_str_ref(&state);
+    attr_label_ref[k] = get_unique_str_ref(state);
 
 /* read attributes from header and write name, description & label strings.
    lookup the string refs using the enum value for a particular attribute &
@@ -205,21 +205,20 @@ bool trace_initialise_archive(const char *archive_path,
 
 /* set the global timestamp datum */
   LOG_INFO("setting trace timestamp datum");
-  assert(trace_archive_timestamp_datum == 0);
-  trace_archive_timestamp_datum = get_timestamp();
-  LOG_INFO("timestamp datum: %lu", trace_archive_timestamp_datum);
+  state->ref_generators.timestamp_datum = get_timestamp_raw();
+  LOG_INFO("timestamp datum: %lu", state->ref_generators.timestamp_datum);
 
   return true;
 }
 
-bool trace_finalise_archive(OTF2_Archive *archive) {
+bool trace_finalise_archive(trace_state_t *state, OTF2_Archive *archive) {
   /* close event files */
   OTF2_Archive_CloseEvtFiles(archive);
 
   /* create 1 definition writer per location & immediately close it - not
      currently used
    */
-  uint64_t nloc = get_unique_loc_ref(&state);
+  uint64_t nloc = get_unique_loc_ref(state);
   int loc = 0;
   for (loc = 0; loc < nloc; loc++) {
     OTF2_DefWriter *dw = OTF2_Archive_GetDefWriter(archive, loc);

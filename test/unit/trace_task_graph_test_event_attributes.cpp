@@ -19,9 +19,6 @@ extern "C" {
 #include "src/otter-trace/trace-static-constants.h"
 }
 
-// Global timestamp datum used by trace-archive, reset between tests
-extern "C" uint64_t trace_archive_timestamp_datum;
-
 namespace {
 
 struct AttributeEntry {
@@ -153,11 +150,9 @@ protected:
     char temp_dir[128] = {0};
     char archive_name[64] = "test_archive";
     char anchor_path[256] = {0};
+    trace_state_t *trace_state = nullptr;
 
     void SetUp() override {
-        // Reset timestamp datum before each test to allow re-initialising Otter's archive
-        trace_archive_timestamp_datum = 0;
-
         strncpy(temp_dir, "/tmp/otter_unit_test_XXXXXX", sizeof(temp_dir) - 1);
         ASSERT_NE(mkdtemp(temp_dir), nullptr);
 
@@ -173,8 +168,8 @@ protected:
             .event_model = otter_event_model_task_graph
         };
 
-        bool ok = trace_initialise(&opt);
-        ASSERT_TRUE(ok);
+        trace_state = trace_initialise(&opt);
+        ASSERT_NE(trace_state, nullptr);
 
         snprintf(anchor_path, sizeof(anchor_path), "%s/%s/%s.otf2", temp_dir, opt.archive_name, opt.archive_name);
     }
@@ -187,10 +182,9 @@ protected:
             int ret = system(rm_cmd);
             (void)ret;
         }
-        trace_archive_timestamp_datum = 0;
     }
 
-    using EventWriterFn = std::function<void(trace_location_def_t *location)>;
+    using EventWriterFn = std::function<void(trace_location_def_t *location, trace_state_t *state)>;
     using RegisterCallbacksFn = std::function<void(OTF2_GlobalEvtReaderCallbacks *callbacks)>;
 
     void RunEventAttributeTest(EventWriterFn write_event,
@@ -198,17 +192,18 @@ protected:
                                EventAttributesRecord &record) {
         // 1. Create dummy location (representing the thread doing the writing)
         trace_location_def_t *location = trace_new_location_definition(
-            nullptr, 1, otter_thread_initial, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
+            trace_state, 1, otter_thread_initial, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
         ASSERT_NE(location, nullptr);
 
         // 2. Call writer callback to record the event
-        write_event(location);
+        write_event(location, trace_state);
 
         // 3. Destroy location (writes definition to global def writer)
         trace_destroy_location(location);
 
         // 4. Finalise Otter trace archive so files are flushed and written to disk
-        bool final_ok = trace_finalise();
+        bool final_ok = trace_finalise(trace_state);
+        trace_state = nullptr;
         ASSERT_TRUE(final_ok);
 
         // 5. Read the event back from the OTF2 archive
@@ -273,11 +268,11 @@ protected:
 };
 
 TEST_F(TraceTaskGraphEventAttributesTest, TaskCreateEventContainsRequiredAttributes) {
-    auto write_event = [](trace_location_def_t *location) {
+    auto write_event = [](trace_location_def_t *location, trace_state_t *state) {
         unique_id_t encountering_task_id = 42;
         unique_id_t new_task_id = 1001;
-        otter_string_ref_t task_label = get_string_ref("sample_task");
-        otter_src_ref_t create_ref = get_source_location_ref((otter_src_location_t){
+        otter_string_ref_t task_label = get_string_ref(state, "sample_task");
+        otter_src_ref_t create_ref = get_source_location_ref(state, (otter_src_location_t){
             .file = "sample.c",
             .func = "sample_func",
             .line = 50
@@ -307,9 +302,9 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskCreateEventContainsRequiredAttribu
 }
 
 TEST_F(TraceTaskGraphEventAttributesTest, TaskBeginEventContainsRequiredAttributes) {
-    auto write_event = [](trace_location_def_t *location) {
+    auto write_event = [](trace_location_def_t *location, trace_state_t *state) {
         unique_id_t encountering_task_id = 42;
-        otter_src_ref_t start_ref = get_source_location_ref((otter_src_location_t){
+        otter_src_ref_t start_ref = get_source_location_ref(state, (otter_src_location_t){
             .file = "sample.c",
             .func = "sample_func",
             .line = 60
@@ -337,9 +332,9 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskBeginEventContainsRequiredAttribut
 }
 
 TEST_F(TraceTaskGraphEventAttributesTest, TaskEndEventContainsRequiredAttributes) {
-    auto write_event = [](trace_location_def_t *location) {
+    auto write_event = [](trace_location_def_t *location, trace_state_t *state) {
         unique_id_t encountering_task_id = 42;
-        otter_src_ref_t end_ref = get_source_location_ref((otter_src_location_t){
+        otter_src_ref_t end_ref = get_source_location_ref(state, (otter_src_location_t){
             .file = "sample.c",
             .func = "sample_func",
             .line = 70
@@ -367,7 +362,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskEndEventContainsRequiredAttributes
 }
 
 TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseTasksEventContainsRequiredAttributes) {
-    auto write_event = [](trace_location_def_t *location) {
+    auto write_event = [](trace_location_def_t *location, trace_state_t *state) {
         unique_id_t encountering_task_id = 42;
         trace_sync_region_attr_t sync_attr = {
             .type = otter_sync_region_taskwait,
@@ -375,7 +370,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseTasksEventContainsRequi
             .encountering_task_id = encountering_task_id,
             .mode = otter_sync_children
         };
-        otter_src_ref_t sync_ref = get_source_location_ref((otter_src_location_t){
+        otter_src_ref_t sync_ref = get_source_location_ref(state, (otter_src_location_t){
             .file = "sample.c",
             .func = "sample_func",
             .line = 80

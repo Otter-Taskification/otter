@@ -10,5 +10,7 @@
  */
 
 #include "public/otter-common.h"
+#include "public/otter-trace/trace-state.h"
 
-otter_src_ref_t get_source_location_ref(otter_src_location_t location);
+otter_src_ref_t get_source_location_ref(trace_state_t *state,
+                                        otter_src_location_t location);

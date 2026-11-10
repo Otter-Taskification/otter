@@ -265,6 +265,8 @@ protected:
         OTF2_Reader_Close(reader);
 
         ASSERT_TRUE(record.event_received);
+        // Verify timestamp is datum-relative (small, near 0) rather than raw monotonic time (billions of nanoseconds)
+        EXPECT_LT(record.time, 1000000000ULL);
     }
 };
 

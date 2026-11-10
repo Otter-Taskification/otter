@@ -17,6 +17,7 @@
 #include "trace-state.h"
 #include "trace-static-constants.h"
 #include "trace-types-as-labels.h"
+#include "trace-timestamp.h"
 #include "trace-unique-refs.h"
 #include "public/debug.h"
 #include "public/types/queue.h"
@@ -29,6 +30,7 @@
 
 typedef struct trace_location_def_t {
   trace_state_t *state;
+  uint64_t timestamp_datum;
   unique_id_t id;
   otter_thread_t thread_type;
   uint64_t events;
@@ -47,6 +49,10 @@ trace_state_t *trace_location_get_state(trace_location_def_t *loc) {
   return loc != NULL ? loc->state : NULL;
 }
 
+uint64_t trace_location_get_timestamp(trace_location_def_t *loc) {
+  return get_timestamp_raw() - (loc != NULL ? loc->timestamp_datum : 0);
+}
+
 trace_location_def_t *
 trace_new_location_definition(trace_state_t *state, unique_id_t id,
                               otter_thread_t thread_type,
@@ -56,6 +62,7 @@ trace_new_location_definition(trace_state_t *state, unique_id_t id,
   trace_location_def_t *new = malloc(sizeof(*new));
 
   *new = (trace_location_def_t){.state = state,
+                                .timestamp_datum = state->ref_generators.timestamp_datum,
                                 .id = id,
                                 .thread_type = thread_type,
                                 .events = 0,

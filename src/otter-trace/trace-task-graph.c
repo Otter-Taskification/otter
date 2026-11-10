@@ -18,6 +18,7 @@
 #include "public/debug.h"
 #include "public/otter-common.h"
 #include "public/otter-environment-variables.h"
+#include "public/otter-trace/trace-location.h"
 #include "public/otter-trace/trace-task-context-interface.h"
 #include "public/otter-trace/trace-task-graph.h"
 #include "public/otter-trace/trace-thread-data.h"
@@ -116,7 +117,8 @@ void trace_graph_event_task_create(trace_location_def_t *location,
   err = OTF2_AttributeList_AddInt32(attr, attr_tid, tid);
   CHECK_OTF2_ERROR_CODE(err);
 
-  err = OTF2_EvtWriter_ThreadTaskCreate(event_writer, attr, get_timestamp(),
+  err = OTF2_EvtWriter_ThreadTaskCreate(event_writer, attr,
+                                        trace_location_get_timestamp(location),
                                         OTF2_UNDEFINED_COMM,
                                         OTF2_UNDEFINED_UINT32, 0);
   CHECK_OTF2_ERROR_CODE(err);
@@ -176,7 +178,7 @@ void trace_graph_event_task_begin(trace_location_def_t *location,
 
   // Record event
   err = OTF2_EvtWriter_ThreadTaskSwitch(
-      event_writer, attr, get_timestamp(), OTF2_UNDEFINED_COMM,
+      event_writer, attr, trace_location_get_timestamp(location), OTF2_UNDEFINED_COMM,
       OTF2_UNDEFINED_UINT32, 0); /* creating thread, generation number */
   CHECK_OTF2_ERROR_CODE(err);
 
@@ -233,7 +235,7 @@ void trace_graph_event_task_end(trace_location_def_t *location,
   CHECK_OTF2_ERROR_CODE(err);
 
   err = OTF2_EvtWriter_ThreadTaskSwitch(
-      event_writer, attr, get_timestamp(), OTF2_UNDEFINED_COMM,
+      event_writer, attr, trace_location_get_timestamp(location), OTF2_UNDEFINED_COMM,
       OTF2_UNDEFINED_UINT32, 0); /* creating thread, generation number */
   CHECK_OTF2_ERROR_CODE(err);
 
@@ -319,11 +321,11 @@ void trace_graph_synchronise_tasks(trace_location_def_t *location,
   switch (endpoint) {
   case otter_endpoint_enter:
   case otter_endpoint_discrete:
-    err = OTF2_EvtWriter_Enter(event_writer, attr, get_timestamp(),
+    err = OTF2_EvtWriter_Enter(event_writer, attr, trace_location_get_timestamp(location),
                                OTF2_UNDEFINED_REGION);
     break;
   case otter_endpoint_leave:
-    err = OTF2_EvtWriter_Leave(event_writer, attr, get_timestamp(),
+    err = OTF2_EvtWriter_Leave(event_writer, attr, trace_location_get_timestamp(location),
                                OTF2_UNDEFINED_REGION);
     break;
   }

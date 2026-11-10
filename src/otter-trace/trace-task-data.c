@@ -1,5 +1,6 @@
 #include "public/otter-trace/trace-task-data.h"
-#include "trace-get-unique-id.h"
+#include "public/otter-trace/trace-location.h"
+#include "trace-unique-refs.h"
 #include <stdlib.h>
 typedef struct task_data_t {
   unique_id_t id;
@@ -14,7 +15,7 @@ task_data_t *new_task_data(trace_location_def_t *loc,
                            otter_src_location_t *src_location,
                            const void *task_create_ra) {
   task_data_t *new = malloc(sizeof(*new));
-  *new = (task_data_t){.id = get_unique_id(),
+  *new = (task_data_t){.id = get_unique_task_id(trace_location_get_state(loc)),
                        .type = flags & otter_task_type_mask,
                        .flags = flags,
                        .region = NULL};

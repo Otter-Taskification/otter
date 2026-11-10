@@ -28,3 +28,17 @@ OTF2_StringRef get_unique_str_ref_void(void *state) {
 OTF2_LocationRef get_unique_loc_ref(trace_state_t *state) {
   return (OTF2_LocationRef)get_unique_uint64_ref(state, trace_location);
 }
+
+unique_id_t get_unique_thread_id(trace_state_t *state) {
+  if (state == NULL) {
+    return 0;
+  }
+  return (unique_id_t)get_unique_uint64_ref(state, trace_thread_id);
+}
+
+unique_id_t get_unique_task_id(trace_state_t *state) {
+  if (state == NULL) {
+    return 0;
+  }
+  return (unique_id_t)get_unique_uint64_ref(state, trace_task_id);
+}

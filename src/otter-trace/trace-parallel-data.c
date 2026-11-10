@@ -1,5 +1,4 @@
 #include "public/otter-trace/trace-parallel-data.h"
-#include "trace-get-unique-id.h"
 #include "public/otter-trace/trace-region-def.h"
 #include <stdlib.h>
 
@@ -17,7 +16,7 @@ parallel_data_t *new_parallel_data(unique_id_t thread_id,
                                    int flags) {
   parallel_data_t *parallel_data = malloc(sizeof(*parallel_data));
   *parallel_data =
-      (parallel_data_t){.id = get_unique_id(),
+      (parallel_data_t){.id = 0,
                         .master_thread = thread_id,
                         .encountering_task_data = encountering_task_data,
                         .region = NULL};

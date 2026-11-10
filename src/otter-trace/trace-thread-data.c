@@ -11,13 +11,13 @@
 
 #define OTTER_USE_PRIVATE_HEADER
 #include "public/otter-trace/trace-thread-data.h"
-#include "trace-get-unique-id.h"
+#include "trace-unique-refs.h"
 #include "trace-static-constants.h"
 
 thread_data_t *new_thread_data(trace_state_t *state, otter_thread_t type) {
     thread_data_t *thread_data = malloc(sizeof(*thread_data));
     *thread_data = (thread_data_t){
-        .id = get_unique_id(),
+        .id = get_unique_thread_id(state),
         .location = NULL,
         .type = type,
         .is_master_thread = false,

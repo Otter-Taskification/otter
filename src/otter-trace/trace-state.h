@@ -24,11 +24,14 @@ typedef enum {
   trace_region,
   trace_string,
   trace_location,
+  trace_thread_id,
+  trace_task_id,
   trace_other,
   NUM_REF_TYPES // NOTE: must be last enum label
 } trace_ref_type_t;
 
 typedef struct trace_state_t {
+  char *archive_name;
   struct {
     OTF2_Archive *instance;
     // no lock

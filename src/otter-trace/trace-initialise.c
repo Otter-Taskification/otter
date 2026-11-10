@@ -25,11 +25,11 @@ static void write_str_ref_cbk(const char *s, OTF2_StringRef ref,
  *
  * @param opt The runtime options passed to Otter.
  */
-static void trace_copy_proc_maps(otter_opt_t *opt);
+static void trace_copy_proc_maps(const char *, const char *);
 
 trace_state_t *trace_initialise(otter_opt_t *opt) {
   // Determine the archive name from the options
-  static char archive_name[default_name_buf_sz + 1] = {0};
+  char archive_name[default_name_buf_sz + 1] = {0};
   char *p = &archive_name[0];
 
   /* Copy filename */
@@ -58,24 +58,28 @@ trace_state_t *trace_initialise(otter_opt_t *opt) {
   fprintf(stderr, "%-30s %s/%s\n", "Trace output path:", opt->tracepath,
           archive_name);
 
-  /* Store archive name in options struct */
-  opt->archive_name = &archive_name[0];
-
   trace_state_t *state = calloc(1, sizeof(*state));
   if (state == NULL) {
     LOG_ERROR("Failed to allocate trace_state_t");
     return NULL;
   }
+
+  state->archive_name = strdup(archive_name);
+  /* Store archive name in options struct */
+  opt->archive_name = state->archive_name;
+
   pthread_mutex_init(&state->global_def_writer.lock, NULL);
   pthread_mutex_init(&state->strings.lock, NULL);
 
   bool archive_initialised = trace_initialise_archive(
-      state, &archive_path[0], opt->archive_name, opt->event_model,
+      state, &archive_path[0], archive_name, opt->event_model,
       &state->archive.instance, &state->global_def_writer.instance);
 
   if (!archive_initialised) {
     pthread_mutex_destroy(&state->global_def_writer.lock);
     pthread_mutex_destroy(&state->strings.lock);
+    free(state->archive_name);
+    opt->archive_name = NULL;
     free(state);
     return NULL;
   }
@@ -83,12 +87,12 @@ trace_state_t *trace_initialise(otter_opt_t *opt) {
   state->strings.instance =
       string_registry_make_with_context(get_unique_str_ref_void, state);
 
-  trace_copy_proc_maps(opt);
+  trace_copy_proc_maps(opt->tracepath, archive_name);
 
   return state;
 }
 
-static void trace_copy_proc_maps(otter_opt_t *opt) {
+static void trace_copy_proc_maps(const char *tracepath, const char *archive_name) {
   char oname[char_buff_sz] = {0};
   FILE *ifile = NULL;
   FILE *ofile = NULL;
@@ -96,7 +100,7 @@ static void trace_copy_proc_maps(otter_opt_t *opt) {
   size_t linesize = 0;
 
   // create aux files dir
-  snprintf(oname, char_buff_sz, "%s/%s/aux", opt->tracepath, opt->archive_name);
+  snprintf(oname, char_buff_sz, "%s/%s/aux", tracepath, archive_name);
   if (mkdir(oname, 0755) == -1) {
     LOG_ERROR("(line %d) Error while making dir %s: %s", __LINE__, oname,
               strerror(errno));
@@ -113,8 +117,8 @@ static void trace_copy_proc_maps(otter_opt_t *opt) {
   }
 
   // open output
-  snprintf(oname, char_buff_sz, "%s/%s/aux/maps", opt->tracepath,
-           opt->archive_name);
+  snprintf(oname, char_buff_sz, "%s/%s/aux/maps", tracepath,
+           archive_name);
   if ((ofile = fopen(oname, "w")) == NULL) {
     LOG_ERROR("(line %d) Error opening file %s: %s", __LINE__, oname,
               strerror(errno));
@@ -158,6 +162,10 @@ bool trace_finalise(trace_state_t *state) {
   bool result = trace_finalise_archive(state, state->archive.instance);
   pthread_mutex_destroy(&state->global_def_writer.lock);
   pthread_mutex_destroy(&state->strings.lock);
+  if (state->archive_name) {
+    free(state->archive_name);
+    state->archive_name = NULL;
+  }
   free(state);
   return result;
 }

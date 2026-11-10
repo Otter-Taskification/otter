@@ -201,11 +201,12 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
     queue_destroy(g_otter_state.thread_queue.instance, false, NULL);
 
     trace_task_graph_finalise();
-    trace_finalise(g_otter_state.trace_state);
 
     char trace_folder[PATH_MAX] = {0};
     realpath(g_otter_state.opt.tracepath, &trace_folder[0]);
     fprintf(stderr, "%s%s/%s\n", "OTTER_TRACE_FOLDER:", trace_folder, g_otter_state.opt.archive_name);
+
+    trace_finalise(g_otter_state.trace_state);
 
     memset(&g_otter_state, 0, sizeof(g_otter_state));
     pthread_mutex_init(&g_otter_state.task_manager_mutex, NULL);

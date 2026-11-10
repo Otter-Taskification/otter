@@ -24,6 +24,7 @@
 #include "trace-archive-impl.h"
 #include "trace-attributes.h"
 #include "trace-check-error-code.h"
+#include "trace-state.h"
 #include "trace-static-constants.h"
 #include "trace-timestamp.h"
 #include "trace-unique-refs.h"
@@ -140,16 +141,16 @@ bool trace_initialise_archive(const char *archive_path,
   );
 
   /* write an empty string as the first entry so that string ref 0 is "" */
-  OTF2_GlobalDefWriter_WriteString(_defs, get_unique_str_ref(), "");
+  OTF2_GlobalDefWriter_WriteString(_defs, get_unique_str_ref(&state), "");
 
   /* write Otter version string as 2nd entry so it is always at index 1 */
-  OTF2_GlobalDefWriter_WriteString(_defs, get_unique_str_ref(),
+  OTF2_GlobalDefWriter_WriteString(_defs, get_unique_str_ref(&state),
                                    OTTER_VERSION_STRING);
 
   /* write global system tree */
   OTF2_SystemTreeNodeRef g_sys_tree_id = DEFAULT_SYSTEM_TREE;
-  OTF2_StringRef g_sys_tree_name = get_unique_str_ref();
-  OTF2_StringRef g_sys_tree_class = get_unique_str_ref();
+  OTF2_StringRef g_sys_tree_name = get_unique_str_ref(&state);
+  OTF2_StringRef g_sys_tree_class = get_unique_str_ref(&state);
   OTF2_GlobalDefWriter_WriteString(_defs, g_sys_tree_name, "Sytem Tree");
   OTF2_GlobalDefWriter_WriteString(_defs, g_sys_tree_class, "node");
   OTF2_GlobalDefWriter_WriteSystemTreeNode(_defs, g_sys_tree_id,
@@ -157,7 +158,7 @@ bool trace_initialise_archive(const char *archive_path,
                                            OTF2_UNDEFINED_SYSTEM_TREE_NODE);
 
   /* write global location group */
-  OTF2_StringRef g_loc_grp_name = get_unique_str_ref();
+  OTF2_StringRef g_loc_grp_name = get_unique_str_ref(&state);
   OTF2_LocationGroupRef g_loc_grp_id = DEFAULT_LOCATION_GRP;
   OTF2_GlobalDefWriter_WriteString(_defs, g_loc_grp_name, location_group_name);
   OTF2_GlobalDefWriter_WriteLocationGroup(_defs, g_loc_grp_id, g_loc_grp_name,
@@ -175,12 +176,12 @@ bool trace_initialise_archive(const char *archive_path,
   /* Populate lookup tables with unique string refs */
   int k = 0;
   for (k = 0; k < n_attr_defined; k++) {
-    attr_name_ref[k][0] = get_unique_str_ref();
-    attr_name_ref[k][1] = get_unique_str_ref();
+    attr_name_ref[k][0] = get_unique_str_ref(&state);
+    attr_name_ref[k][1] = get_unique_str_ref(&state);
   }
 
   for (k = 0; k < n_attr_label_defined; k++)
-    attr_label_ref[k] = get_unique_str_ref();
+    attr_label_ref[k] = get_unique_str_ref(&state);
 
 /* read attributes from header and write name, description & label strings.
    lookup the string refs using the enum value for a particular attribute &
@@ -218,7 +219,7 @@ bool trace_finalise_archive(OTF2_Archive *archive) {
   /* create 1 definition writer per location & immediately close it - not
      currently used
    */
-  uint64_t nloc = get_unique_loc_ref();
+  uint64_t nloc = get_unique_loc_ref(&state);
   int loc = 0;
   for (loc = 0; loc < nloc; loc++) {
     OTF2_DefWriter *dw = OTF2_Archive_GetDefWriter(archive, loc);

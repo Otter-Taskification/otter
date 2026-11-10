@@ -6,8 +6,11 @@
 // Implement unique references for various OTF2 constructs
 // Internal to otter-trace only
 
-OTF2_RegionRef get_unique_rgn_ref(void);
-OTF2_StringRef get_unique_str_ref(void);
-OTF2_LocationRef get_unique_loc_ref(void);
+typedef struct trace_state_t trace_state_t;
+
+OTF2_RegionRef get_unique_rgn_ref(trace_state_t *state);
+OTF2_StringRef get_unique_str_ref(trace_state_t *state);
+OTF2_LocationRef get_unique_loc_ref(trace_state_t *state);
+OTF2_StringRef get_unique_str_ref_void(void *state);
 
 #endif // OTTER_TRACE_UNIQUE_REFS_H

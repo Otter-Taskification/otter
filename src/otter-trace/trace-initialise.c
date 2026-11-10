@@ -66,7 +66,8 @@ bool trace_initialise(otter_opt_t *opt) {
       &archive_path[0], opt->archive_name, opt->event_model,
       &state.archive.instance, &state.global_def_writer.instance);
 
-  state.strings.instance = string_registry_make(get_unique_str_ref);
+  state.strings.instance =
+      string_registry_make_with_context(get_unique_str_ref_void, &state);
 
   trace_copy_proc_maps(opt);
 

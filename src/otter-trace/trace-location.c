@@ -50,7 +50,7 @@ trace_new_location_definition(unique_id_t id, otter_thread_t thread_type,
   *new = (trace_location_def_t){.id = id,
                                 .thread_type = thread_type,
                                 .events = 0,
-                                .ref = get_unique_loc_ref(),
+                                .ref = get_unique_loc_ref(&state),
                                 .type = loc_type,
                                 .location_group = loc_grp,
                                 .rgn_stack = stack_create(),
@@ -100,7 +100,7 @@ void trace_write_location_definition(trace_location_def_t *loc) {
   }
 
   char location_name[default_name_buf_sz + 1] = {0};
-  OTF2_StringRef location_name_ref = get_unique_str_ref();
+  OTF2_StringRef location_name_ref = get_unique_str_ref(&state);
   snprintf(location_name, default_name_buf_sz, "Thread %lu", loc->id);
 
   LOG_DEBUG("[t=%lu] locking global def writer", loc->id);

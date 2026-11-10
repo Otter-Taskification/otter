@@ -37,7 +37,7 @@ typedef struct thread_data_t {
     int tid;
 } thread_data_t;
 
-thread_data_t *new_thread_data(otter_thread_t type);
+thread_data_t *new_thread_data(trace_state_t *state, otter_thread_t type);
 
 void thread_destroy(thread_data_t *thread_data);
 

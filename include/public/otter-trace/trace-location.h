@@ -26,9 +26,11 @@ typedef struct trace_location_def_t trace_location_def_t;
 
 /* Create new location */
 trace_location_def_t *
-trace_new_location_definition(uint64_t id, otter_thread_t thread_type,
+trace_new_location_definition(trace_state_t *state, uint64_t id,
+                              otter_thread_t thread_type,
                               OTF2_LocationType loc_type,
                               OTF2_LocationGroupRef loc_grp);
+trace_state_t *trace_location_get_state(trace_location_def_t *loc);
 void trace_destroy_location(trace_location_def_t *loc);
 void trace_write_location_definition(trace_location_def_t *loc);
 bool trace_location_get_region_def(trace_location_def_t *loc,

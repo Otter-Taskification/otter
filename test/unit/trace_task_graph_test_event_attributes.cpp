@@ -198,7 +198,7 @@ protected:
                                EventAttributesRecord &record) {
         // 1. Create dummy location (representing the thread doing the writing)
         trace_location_def_t *location = trace_new_location_definition(
-            1, otter_thread_initial, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
+            nullptr, 1, otter_thread_initial, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
         ASSERT_NE(location, nullptr);
 
         // 2. Call writer callback to record the event

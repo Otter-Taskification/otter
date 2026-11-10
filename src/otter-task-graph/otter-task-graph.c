@@ -69,7 +69,7 @@ static struct thread_data_queue thread_queue = {.instance = NULL, .lock = PTHREA
 
 static inline thread_data_t *get_thread_data(void) {
     if (thread_data == NULL) {
-        thread_data = new_thread_data(otter_thread_worker);
+        thread_data = new_thread_data(NULL, otter_thread_worker);
         LOG_DEBUG("allocate thread-local data for thread %" PRIu64, thread_data->id);
         // add to shared queue for later clean-up
 

@@ -27,6 +27,7 @@
 #include <stdlib.h>
 
 typedef struct trace_location_def_t {
+  trace_state_t *state;
   unique_id_t id;
   otter_thread_t thread_type;
   uint64_t events;
@@ -41,16 +42,23 @@ typedef struct trace_location_def_t {
   OTF2_DefWriter *def_writer;
 } trace_location_def_t;
 
+trace_state_t *trace_location_get_state(trace_location_def_t *loc) {
+  return loc != NULL ? loc->state : NULL;
+}
+
 trace_location_def_t *
-trace_new_location_definition(unique_id_t id, otter_thread_t thread_type,
+trace_new_location_definition(trace_state_t *state_in, unique_id_t id,
+                              otter_thread_t thread_type,
                               OTF2_LocationType loc_type,
                               OTF2_LocationGroupRef loc_grp) {
   trace_location_def_t *new = malloc(sizeof(*new));
+  trace_state_t *st = state_in != NULL ? state_in : &state;
 
-  *new = (trace_location_def_t){.id = id,
+  *new = (trace_location_def_t){.state = st,
+                                .id = id,
                                 .thread_type = thread_type,
                                 .events = 0,
-                                .ref = get_unique_loc_ref(&state),
+                                .ref = get_unique_loc_ref(st),
                                 .type = loc_type,
                                 .location_group = loc_grp,
                                 .rgn_stack = stack_create(),
@@ -60,8 +68,8 @@ trace_new_location_definition(unique_id_t id, otter_thread_t thread_type,
                                 .evt_writer = NULL,
                                 .def_writer = NULL};
 
-  new->evt_writer = OTF2_Archive_GetEvtWriter(state.archive.instance, new->ref);
-  new->def_writer = OTF2_Archive_GetDefWriter(state.archive.instance, new->ref);
+  new->evt_writer = OTF2_Archive_GetEvtWriter(st->archive.instance, new->ref);
+  new->def_writer = OTF2_Archive_GetDefWriter(st->archive.instance, new->ref);
 
   /* Thread location definition is written at thread-end (once all events
      counted) */
@@ -99,23 +107,24 @@ void trace_write_location_definition(trace_location_def_t *loc) {
     return;
   }
 
+  trace_state_t *st = loc->state != NULL ? loc->state : &state;
   char location_name[default_name_buf_sz + 1] = {0};
-  OTF2_StringRef location_name_ref = get_unique_str_ref(&state);
+  OTF2_StringRef location_name_ref = get_unique_str_ref(st);
   snprintf(location_name, default_name_buf_sz, "Thread %lu", loc->id);
 
   LOG_DEBUG("[t=%lu] locking global def writer", loc->id);
-  pthread_mutex_lock(&state.global_def_writer.lock);
+  pthread_mutex_lock(&st->global_def_writer.lock);
 
-  OTF2_GlobalDefWriter_WriteString(state.global_def_writer.instance,
+  OTF2_GlobalDefWriter_WriteString(st->global_def_writer.instance,
                                    location_name_ref, location_name);
 
   LOG_DEBUG("[t=%lu] writing location definition", loc->id);
-  OTF2_GlobalDefWriter_WriteLocation(state.global_def_writer.instance, loc->ref,
+  OTF2_GlobalDefWriter_WriteLocation(st->global_def_writer.instance, loc->ref,
                                      location_name_ref, loc->type, loc->events,
                                      loc->location_group);
 
   LOG_DEBUG("[t=%lu] unlocking global def writer", loc->id);
-  pthread_mutex_unlock(&state.global_def_writer.lock);
+  pthread_mutex_unlock(&st->global_def_writer.lock);
   return;
 }
 

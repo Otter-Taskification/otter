@@ -132,7 +132,7 @@ static void on_ompt_callback_thread_begin(ompt_thread_t thread_type,
     otter_thread_type = otter_thread_unknown;
     break;
   }
-  thread_data_t *thread_data = new_thread_data(otter_thread_type);
+  thread_data_t *thread_data = new_thread_data(NULL, otter_thread_type);
   thread->ptr = thread_data;
 
   LOG_DEBUG("[t=%lu] (event) thread-begin", thread_data->id);

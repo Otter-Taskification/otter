@@ -15,6 +15,7 @@ extern "C" {
 #include "public/otter-trace/trace-initialise.h"
 #include "public/otter-trace/strings.h"
 #include "public/otter-trace/source-location.h"
+#include "public/otter-trace/trace-task-context-interface.h"
 #include "src/otter-trace/trace-attributes.h"
 #include "src/otter-trace/trace-static-constants.h"
 }
@@ -397,4 +398,60 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseTasksEventContainsRequi
     #include "src/otter-trace/trace-event-required-attribute-defs.h"
     #undef EVENT_REQUIRES_ATTR
     #undef EVENT_TYPE_synchronise_tasks
+}
+
+TEST_F(TraceTaskGraphEventAttributesTest, ConsecutiveTraceSessionsAreIsolatedWithoutIdBleed) {
+    // Session 1: Initialise a trace and verify first task context ID is 0
+    char dir1[] = "/tmp/otter_session1_XXXXXX";
+    ASSERT_NE(mkdtemp(dir1), nullptr);
+
+    otter_opt_t opt1 = {
+        .hostname = (char *)"host",
+        .tracename = (char *)"session1",
+        .tracepath = dir1,
+        .archive_name = nullptr,
+        .append_hostname = false,
+        .event_model = otter_event_model_task_graph
+    };
+
+    trace_state_t *state1 = trace_initialise(&opt1);
+    ASSERT_NE(state1, nullptr);
+
+    otter_task_context *task1 = otterTaskContext_alloc();
+    otter_src_ref_t dummy_src = {0};
+    otterTaskContext_init(state1, task1, nullptr, 0, dummy_src);
+    unique_id_t id1 = otterTaskContext_get_task_context_id(task1);
+    EXPECT_EQ(id1, 0u);
+    otterTaskContext_delete(task1);
+
+    ASSERT_TRUE(trace_finalise(state1));
+
+    // Session 2: Consecutive trace session in same process starts at id 0
+    char dir2[] = "/tmp/otter_session2_XXXXXX";
+    ASSERT_NE(mkdtemp(dir2), nullptr);
+
+    otter_opt_t opt2 = {
+        .hostname = (char *)"host",
+        .tracename = (char *)"session2",
+        .tracepath = dir2,
+        .archive_name = nullptr,
+        .append_hostname = false,
+        .event_model = otter_event_model_task_graph
+    };
+
+    trace_state_t *state2 = trace_initialise(&opt2);
+    ASSERT_NE(state2, nullptr);
+
+    otter_task_context *task2 = otterTaskContext_alloc();
+    otterTaskContext_init(state2, task2, nullptr, 0, dummy_src);
+    unique_id_t id2 = otterTaskContext_get_task_context_id(task2);
+    EXPECT_EQ(id2, 0u);
+    otterTaskContext_delete(task2);
+
+    ASSERT_TRUE(trace_finalise(state2));
+
+    char rm_cmd[256];
+    snprintf(rm_cmd, sizeof(rm_cmd), "rm -rf %s %s", dir1, dir2);
+    int ret = system(rm_cmd);
+    (void)ret;
 }

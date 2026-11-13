@@ -1,13 +1,12 @@
 #if !defined(OTTER_TRACE_UNIQUE_REFS_H)
 #define OTTER_TRACE_UNIQUE_REFS_H
 
+#include "trace-state.h"
 #include "public/otter-common.h"
 #include <otf2/OTF2_GeneralDefinitions.h>
 
 // Implement unique references for various OTF2 constructs
 // Internal to otter-trace only
-
-typedef struct trace_state_t trace_state_t;
 
 OTF2_RegionRef get_unique_rgn_ref(trace_state_t *state);
 OTF2_StringRef get_unique_str_ref(trace_state_t *state);

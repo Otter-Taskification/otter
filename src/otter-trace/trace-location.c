@@ -50,7 +50,7 @@ trace_state_t *trace_location_get_state(trace_location_def_t *loc) {
 }
 
 uint64_t trace_location_get_timestamp(trace_location_def_t *loc) {
-  return get_timestamp_raw() - (loc != NULL ? loc->timestamp_datum : 0);
+  return get_timestamp() - (loc != NULL ? loc->timestamp_datum : 0);
 }
 
 trace_location_def_t *

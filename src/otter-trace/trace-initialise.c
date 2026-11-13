@@ -76,6 +76,7 @@ trace_state_t *trace_initialise(otter_opt_t *opt) {
       &state->archive.instance, &state->global_def_writer.instance);
 
   if (!archive_initialised) {
+    LOG_ERROR("Failed to initialise archive");
     pthread_mutex_destroy(&state->global_def_writer.lock);
     pthread_mutex_destroy(&state->strings.lock);
     free(state->archive_name);

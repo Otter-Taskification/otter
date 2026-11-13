@@ -43,7 +43,7 @@ static OTF2_FlushType pre_flush(void *userData, OTF2_FileType fileType,
 static OTF2_TimeStamp post_flush(void *userData, OTF2_FileType fileType,
                                  OTF2_LocationRef location) {
   trace_state_t *state = (trace_state_t *)userData;
-  return get_timestamp_with_datum(state != NULL ? state->ref_generators.timestamp_datum : 0);
+  return get_timestamp() - (state != NULL ? state->ref_generators.timestamp_datum : 0);
 }
 
 bool trace_initialise_archive(trace_state_t *state,
@@ -205,7 +205,7 @@ bool trace_initialise_archive(trace_state_t *state,
 
 /* set the global timestamp datum */
   LOG_INFO("setting trace timestamp datum");
-  state->ref_generators.timestamp_datum = get_timestamp_raw();
+  state->ref_generators.timestamp_datum = get_timestamp();
   LOG_INFO("timestamp datum: %lu", state->ref_generators.timestamp_datum);
 
   return true;
@@ -219,7 +219,7 @@ bool trace_finalise_archive(trace_state_t *state, OTF2_Archive *archive) {
      currently used
    */
   uint64_t nloc = get_unique_loc_ref(state);
-  int loc = 0;
+  uint64_t loc = 0;
   for (loc = 0; loc < nloc; loc++) {
     OTF2_DefWriter *dw = OTF2_Archive_GetDefWriter(archive, loc);
     OTF2_Archive_CloseDefWriter(archive, dw);

@@ -5,7 +5,6 @@ add_library(otter-dtype OBJECT
     dt-queue.c
     dt-stack.c
     string_value_registry.cpp
-    vptr_manager.cpp
 )
 
 target_include_directories(otter-dtype

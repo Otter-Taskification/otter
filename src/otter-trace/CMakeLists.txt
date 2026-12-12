@@ -15,7 +15,6 @@ add_library(otter-trace OBJECT
     trace-task-context.c
     source-location.c
     strings.c
-    trace-task-manager.c
 )
 
 target_include_directories(otter-trace

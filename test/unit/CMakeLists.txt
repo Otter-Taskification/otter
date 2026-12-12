@@ -66,43 +66,29 @@ target_link_libraries(
 )
 
 add_executable(
-    vptr_manager_test
-    vptr_manager_test.cpp
+    task_manager_test
+    task_manager_test.cpp
+    "${PROJECT_SOURCE_DIR}/src/otter-task-graph/task-manager.cpp"
 )
 target_include_directories(
-    vptr_manager_test
+    task_manager_test
     PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../include"
-)
-target_link_libraries(
-    vptr_manager_test
-    gtest_main
-    $<TARGET_OBJECTS:otter-dtype>
-)
-
-add_executable(
-    trace_task_manager_test
-    trace_task_manager_test.cpp
-    "${PROJECT_SOURCE_DIR}/src/otter-trace/trace-task-manager.c"
-)
-target_include_directories(
-    trace_task_manager_test
-    PRIVATE
+    "${PROJECT_SOURCE_DIR}/src/otter-task-graph"
     "${PROJECT_SOURCE_DIR}/include"
     "${PROJECT_BINARY_DIR}/include"
 )
 target_link_libraries(
-    trace_task_manager_test
+    task_manager_test
     gtest_main
-    $<TARGET_OBJECTS:otter-dtype>
+    Otter::debug_level
+    pthread
 )
 
 include(GoogleTest)
 gtest_discover_tests(queue_test)
 gtest_discover_tests(stack_test)
 gtest_discover_tests(string_registry_test)
-gtest_discover_tests(vptr_manager_test)
-gtest_discover_tests(trace_task_manager_test)
+gtest_discover_tests(task_manager_test)
 
 add_executable(
     trace_task_graph_test_event_attributes

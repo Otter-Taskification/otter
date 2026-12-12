@@ -33,10 +33,10 @@
 #include "public/otter-trace/trace-initialise.h"
 #include "public/otter-trace/trace-task-context-interface.h"
 #include "public/otter-trace/trace-task-graph.h"
-#include "public/otter-trace/trace-task-manager.h"
 #include "public/otter-trace/trace-thread-data.h"
 #include "public/otter-version.h"
 #include "public/types/queue.h"
+#include "task-manager.h"
 
 #define LABEL_BUFFER_MAX_CHARS 256
 
@@ -50,8 +50,7 @@ struct otter_task_graph_state {
     otter_opt_t opt;
     otter_task_context *root_task;
     otter_task_context *phase_task;
-    pthread_mutex_t task_manager_mutex;
-    trace_task_manager_t *task_manager;
+    task_manager_t *task_manager;
     struct thread_data_queue thread_queue;
 };
 
@@ -60,16 +59,9 @@ static struct otter_task_graph_state g_otter_state = {
     .opt = {.hostname = NULL, .tracename = NULL, .tracepath = NULL, .archive_name = NULL, .append_hostname = false},
     .root_task = NULL,
     .phase_task = NULL,
-    .task_manager_mutex = PTHREAD_MUTEX_INITIALIZER,
     .task_manager = NULL,
     .thread_queue = {.instance = NULL, .lock = PTHREAD_MUTEX_INITIALIZER},
 };
-
-static trace_task_manager_callback debug_print_count;
-static trace_task_manager_callback debug_store_count_in_queue;
-
-#define TASK_MANAGER_LOCK() pthread_mutex_lock(&g_otter_state.task_manager_mutex)
-#define TASK_MANAGER_UNLOCK() pthread_mutex_unlock(&g_otter_state.task_manager_mutex)
 
 // per-thread state
 static thread_local thread_data_t *thread_data = NULL;
@@ -90,20 +82,22 @@ static inline thread_data_t *get_thread_data(void) {
     return thread_data;
 }
 
+static void format_task_label_va(char *label_buffer, size_t buffer_size, const char *format, va_list args) {
+    int chars_required = vsnprintf(label_buffer, buffer_size, format, args);
+    if (chars_required >= (int)buffer_size) {
+        LOG_WARN("label truncated (%zu/%d chars written): %s", buffer_size, chars_required, label_buffer);
+    }
+}
+
 static void otter_register_task_label_va_list(otter_task_context *task, bool add_to_task_manager, const char *format,
                                               va_list args) {
     char label_buffer[LABEL_BUFFER_MAX_CHARS] = {0};
-    int chars_required = vsnprintf(&label_buffer[0], LABEL_BUFFER_MAX_CHARS, format, args);
-    if (chars_required >= LABEL_BUFFER_MAX_CHARS) {
-        LOG_WARN("label truncated (%d/%d chars written): %s", LABEL_BUFFER_MAX_CHARS, chars_required, label_buffer);
-    }
+    format_task_label_va(label_buffer, sizeof(label_buffer), format, args);
     if (add_to_task_manager) {
         LOG_DEBUG("register task with label: %s", label_buffer);
-        TASK_MANAGER_LOCK();
-        trace_task_manager_add_task(g_otter_state.task_manager, &label_buffer[0], task);
-        TASK_MANAGER_UNLOCK();
+        task_manager_push(g_otter_state.task_manager, label_buffer, task);
     }
-    otter_string_ref_t task_label_ref = get_string_ref(g_otter_state.trace_state, &label_buffer[0]);
+    otter_string_ref_t task_label_ref = get_string_ref(g_otter_state.trace_state, label_buffer);
     otterTaskContext_set_task_label_ref(task, task_label_ref);
 }
 
@@ -132,7 +126,7 @@ void otterTraceInitialise(const char *file, const char *func, int line) {
     LOG("%-30s %s", ENV_VAR_APPEND_HOST, g_otter_state.opt.append_hostname ? "Yes" : "No");
 
     g_otter_state.trace_state = trace_initialise(&g_otter_state.opt);
-    g_otter_state.task_manager = trace_task_manager_alloc();
+    g_otter_state.task_manager = task_manager_create();
 
     // Write the definition of a dummy location
     // trace_write_location_definition(...)? or simply via
@@ -178,19 +172,7 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
 
     otterTaskEnd(g_otter_state.root_task, NULL, file, func, line);
 
-#if DEBUG_LEVEL >= 3
-    otter_queue_t *queue = queue_create();
-    trace_task_manager_count_insertions(g_otter_state.task_manager, debug_store_count_in_queue, (void *)queue);
-    const char *label = NULL;
-    uint64_t count = 0;
-    while (queue_pop(queue, (data_item_t *)&label)) {
-        queue_pop(queue, (data_item_t *)&count);
-        printf("label \"%s\" had %lu insertions\n", label, count);
-    }
-    queue_destroy(queue, false, NULL);
-#endif
-
-    trace_task_manager_free(g_otter_state.task_manager);
+    task_manager_destroy(g_otter_state.task_manager);
 
     // destroy any accumulated thread data
     void *t_data = NULL;
@@ -209,7 +191,6 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
     trace_finalise(g_otter_state.trace_state);
 
     memset(&g_otter_state, 0, sizeof(g_otter_state));
-    pthread_mutex_init(&g_otter_state.task_manager_mutex, NULL);
     pthread_mutex_init(&g_otter_state.thread_queue.lock, NULL);
     return;
 }
@@ -386,39 +367,24 @@ otter_task_context *otterTaskPopLabel(const char *format, ...) {
     char label_buffer[LABEL_BUFFER_MAX_CHARS] = {0};
     va_list args;
     va_start(args, format);
-    int chars_required = vsnprintf(&label_buffer[0], LABEL_BUFFER_MAX_CHARS, format, args);
-    if (chars_required >= LABEL_BUFFER_MAX_CHARS) {
-        LOG_WARN("label truncated (%d/%d chars written): %s", LABEL_BUFFER_MAX_CHARS, chars_required, label_buffer);
-    }
+    format_task_label_va(label_buffer, sizeof(label_buffer), format, args);
     va_end(args);
     LOG_DEBUG("pop task with label: %s", label_buffer);
-    TASK_MANAGER_LOCK();
-    otter_task_context *task = trace_task_manager_pop_task(g_otter_state.task_manager, label_buffer);
-    TASK_MANAGER_UNLOCK();
-    return task;
+    return task_manager_pop(g_otter_state.task_manager, label_buffer);
 }
 
 otter_task_context *otterTaskBorrowLabel(const char *format, ...) {
     char label_buffer[LABEL_BUFFER_MAX_CHARS] = {0};
     va_list args;
     va_start(args, format);
-    int chars_required = vsnprintf(&label_buffer[0], LABEL_BUFFER_MAX_CHARS, format, args);
-    if (chars_required >= LABEL_BUFFER_MAX_CHARS) {
-        LOG_WARN("label truncated (%d/%d chars written): %s", LABEL_BUFFER_MAX_CHARS, chars_required, label_buffer);
-    }
+    format_task_label_va(label_buffer, sizeof(label_buffer), format, args);
     va_end(args);
-    LOG_DEBUG("pop task with label: %s", label_buffer);
-    TASK_MANAGER_LOCK();
-    otter_task_context *task = trace_task_manager_borrow_task(g_otter_state.task_manager, label_buffer);
-    TASK_MANAGER_UNLOCK();
-    return task;
+    LOG_DEBUG("borrow task with label: %s", label_buffer);
+    return task_manager_borrow(g_otter_state.task_manager, label_buffer);
 }
 
 size_t otterTaskGetPoolSize(const char *format) {
-    TASK_MANAGER_LOCK();
-    size_t size = trace_task_manager_pool_size(g_otter_state.task_manager, format);
-    TASK_MANAGER_UNLOCK();
-    return size;
+    return task_manager_pool_size(g_otter_state.task_manager, format);
 }
 
 void i_otterSynchroniseTasksRecordEvent(otter_task_context *task, otter_task_sync_t mode, otter_endpoint_t endpoint,
@@ -548,21 +514,6 @@ void otterSetActiveTask(otter_task_context *task) {
         assert(task != g_otter_state.root_task);
     }
     get_thread_data()->active_task = task;
-}
-
-static void debug_print_count(const char *str, int count, void *data) {
-    LOG_DEBUG("%s %d", str, count);
-    return;
-}
-
-static void debug_store_count_in_queue(const char *str, int count, void *data) {
-    if (data == NULL) {
-        return;
-    }
-    otter_queue_t *queue = (otter_queue_t *)data;
-    queue_push(queue, (data_item_t){.ptr = (void*) str});
-    queue_push(queue, (data_item_t){.value = count});
-    return;
 }
 
 /*

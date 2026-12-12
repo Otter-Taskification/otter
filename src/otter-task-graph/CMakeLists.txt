@@ -4,6 +4,7 @@ include(GNUInstallDirs)
 add_library(otter-task-graph
     otter-task-graph.c
     otter-task-graph.F90
+    task-manager.cpp
 )
 
 target_include_directories(otter-task-graph

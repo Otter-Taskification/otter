@@ -3,8 +3,8 @@
 Otter is a modular library with several logical components encapsulating and separating different concerns. Each logical component is mapped onto a CMake build target. These are:
 
 1. **`otter-dtype`** (in `src/types`): Implements several types used across Otter (a queue, a stack, and a string registry (`string_registry`)).
-2. **`otter-trace`** (in `src/otter-trace`): Encapsulates Otter's connection to, management of and interaction with an OTF2 archive. Defines some abstractions over Otter and OTF2 types (e.g. `trace_state_t`, `trace_location_def_t`, `otter_task_context` and `thread_data_t` are a few non-exhaustive examples).
-3. **`otter-task-graph`** (in `src/otter-task-graph`): Defines the abstract task-graph event model and maps this onto calls into `otter-trace` to record events in a trace. This is the main user-facing component.
+2. **`otter-trace`** (in `src/otter-trace`): Encapsulates Otter's connection to, management of and interaction with an OTF2 archive. Defines some abstractions over Otter and OTF2 types (e.g. `trace_state_t` and `trace_location_def_t` are a few non-exhaustive examples).
+3. **`otter-task-graph`** (in `src/otter-task-graph`): Defines the abstract task-graph event model (including **Task Context**, **Task Manager**, and **Thread Context**) and maps this onto calls into `otter-trace` to record events in a trace. This is the main user-facing component.
 4. **`otter-ompt`** (in `src/otter-ompt`): Implements an OpenMP tool for tracing OpenMP events via OTF2. Calls directly into `otter-trace`. This component has suffered some "code rot" and may not be up to date with the rest of the components. It is future work to review this component and refactor it to call into `otter-task-graph` so that both OMPT tracing and direct tracing use the same event model.
 
 The architectural principles of Otter are:

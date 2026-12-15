@@ -76,8 +76,12 @@ static unique_id_t allocate_task_id(void) {
     return atomic_fetch_add_explicit(&g_otter_state.next_task_id, 1, memory_order_relaxed);
 }
 
+// Monotonic session generation to invalidate cached thread-local contexts across consecutive sessions
+static _Atomic uint64_t g_session_generation = 0;
+
 // per-thread state
 static thread_local otter_thread_context_t *thread_context = NULL;
+static thread_local uint64_t thread_context_generation = 0;
 
 static otter_thread_context_t *thread_context_create(trace_state_t *state, otter_thread_t type) {
     otter_thread_context_t *ctx = malloc(sizeof(*ctx));
@@ -102,8 +106,10 @@ static void thread_context_destroy(otter_thread_context_t *ctx) {
 }
 
 static inline otter_thread_context_t *get_thread_context(void) {
-    if (thread_context == NULL) {
+    uint64_t current_gen = atomic_load_explicit(&g_session_generation, memory_order_acquire);
+    if (thread_context == NULL || thread_context_generation != current_gen) {
         thread_context = thread_context_create(g_otter_state.trace_state, otter_thread_worker);
+        thread_context_generation = current_gen;
         LOG_DEBUG("allocate thread context for location %" PRIu64,
                   trace_location_get_id(thread_context->location));
         // add to shared queue for later clean-up
@@ -161,6 +167,7 @@ void otterTraceInitialise(const char *file, const char *func, int line) {
     LOG("%-30s %s", ENV_VAR_TRACE_OUTPUT, g_otter_state.opt.tracename);
     LOG("%-30s %s", ENV_VAR_APPEND_HOST, g_otter_state.opt.append_hostname ? "Yes" : "No");
 
+    atomic_fetch_add_explicit(&g_session_generation, 1, memory_order_release);
     g_otter_state.trace_state = trace_initialise(&g_otter_state.opt);
     g_otter_state.task_manager = task_manager_create();
 
@@ -218,6 +225,8 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
         thread_context_destroy(t_ctx);
     }
     queue_destroy(g_otter_state.thread_queue.instance, false, NULL);
+    thread_context = NULL;
+    thread_context_generation = 0;
 
     trace_task_graph_finalise();
 
@@ -227,6 +236,7 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
 
     trace_finalise(g_otter_state.trace_state);
 
+    pthread_mutex_destroy(&g_otter_state.thread_queue.lock);
     memset(&g_otter_state, 0, sizeof(g_otter_state));
     atomic_init(&g_otter_state.next_task_id, 0);
     pthread_mutex_init(&g_otter_state.thread_queue.lock, NULL);

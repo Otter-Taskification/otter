@@ -129,3 +129,23 @@ target_link_libraries(
     pthread
 )
 gtest_discover_tests(trace_task_graph_test_event_attributes)
+
+add_executable(
+    otter_task_graph_e2e_test
+    otter_task_graph_e2e_test.cpp
+)
+target_include_directories(
+    otter_task_graph_e2e_test
+    PRIVATE
+    "${PROJECT_SOURCE_DIR}/include"
+    "${PROJECT_BINARY_DIR}/include"
+    "${PROJECT_SOURCE_DIR}"
+)
+target_link_libraries(
+    otter_task_graph_e2e_test
+    gtest_main
+    otter-task-graph
+    OTF2::otf2
+    pthread
+)
+gtest_discover_tests(otter_task_graph_e2e_test)

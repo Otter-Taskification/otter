@@ -17,6 +17,7 @@
 #include <inttypes.h>
 #include <limits.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,11 +32,11 @@
 #include "public/otter-trace/source-location.h"
 #include "public/otter-trace/strings.h"
 #include "public/otter-trace/trace-initialise.h"
-#include "public/otter-trace/trace-task-context-interface.h"
 #include "public/otter-trace/trace-task-graph.h"
 #include "public/otter-trace/trace-thread-data.h"
 #include "public/otter-version.h"
 #include "public/types/queue.h"
+#include "task-context.h"
 #include "task-manager.h"
 
 #define LABEL_BUFFER_MAX_CHARS 256
@@ -52,6 +53,7 @@ struct otter_task_graph_state {
     otter_task_context *phase_task;
     task_manager_t *task_manager;
     struct thread_data_queue thread_queue;
+    _Atomic unique_id_t next_task_id;
 };
 
 static struct otter_task_graph_state g_otter_state = {
@@ -61,7 +63,12 @@ static struct otter_task_graph_state g_otter_state = {
     .phase_task = NULL,
     .task_manager = NULL,
     .thread_queue = {.instance = NULL, .lock = PTHREAD_MUTEX_INITIALIZER},
+    .next_task_id = 0,
 };
+
+static unique_id_t allocate_task_id(void) {
+    return atomic_fetch_add_explicit(&g_otter_state.next_task_id, 1, memory_order_relaxed);
+}
 
 // per-thread state
 static thread_local thread_data_t *thread_data = NULL;
@@ -98,7 +105,7 @@ static void otter_register_task_label_va_list(otter_task_context *task, bool add
         task_manager_push(g_otter_state.task_manager, label_buffer, task);
     }
     otter_string_ref_t task_label_ref = get_string_ref(g_otter_state.trace_state, label_buffer);
-    otterTaskContext_set_task_label_ref(task, task_label_ref);
+    task_context_set_label(task, task_label_ref);
 }
 
 void otterTraceInitialise(const char *file, const char *func, int line) {
@@ -191,6 +198,7 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
     trace_finalise(g_otter_state.trace_state);
 
     memset(&g_otter_state, 0, sizeof(g_otter_state));
+    atomic_init(&g_otter_state.next_task_id, 0);
     pthread_mutex_init(&g_otter_state.thread_queue.lock, NULL);
     return;
 }
@@ -198,10 +206,8 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
 otter_task_context *otterTaskInitialise(otter_task_context *parent, int flavour, otter_add_to_pool_t add_to_pool,
                                         bool record_task_create_event, const char *file, const char *func, int line,
                                         const char *format, ...) {
+    (void)flavour;
     LOG_DEBUG("%s:%d in %s", file, line, func);
-    otter_task_context *task = otterTaskContext_alloc();
-    otter_src_ref_t init_ref =
-        get_source_location_ref(g_otter_state.trace_state, (otter_src_location_t){.file = file, .func = func, .line = line});
 
     // ignore whatever was passed in, unless it was explicitly NULL
     if (parent != NULL) {
@@ -220,13 +226,21 @@ otter_task_context *otterTaskInitialise(otter_task_context *parent, int flavour,
         }
     }
 
-    LOG_INFO_SRC(file, line, "task-create: parent=%" PRIxPTR " child=%" PRIxPTR, (uintptr_t)parent, (uintptr_t)task);
-
-    otterTaskContext_init(g_otter_state.trace_state, task, parent, flavour, init_ref);
+    char label_buffer[LABEL_BUFFER_MAX_CHARS] = {0};
     va_list args;
     va_start(args, format);
-    otter_register_task_label_va_list(task, add_to_pool == otter_add_to_pool ? true : false, format, args);
+    format_task_label_va(label_buffer, sizeof(label_buffer), format, args);
     va_end(args);
+
+    otter_string_ref_t task_label_ref = get_string_ref(g_otter_state.trace_state, label_buffer);
+    otter_task_context *task = task_context_create(allocate_task_id(), task_label_ref);
+
+    LOG_INFO_SRC(file, line, "task-create: parent=%" PRIxPTR " child=%" PRIxPTR, (uintptr_t)parent, (uintptr_t)task);
+
+    if (add_to_pool == otter_add_to_pool) {
+        LOG_DEBUG("register task with label: %s", label_buffer);
+        task_manager_push(g_otter_state.task_manager, label_buffer, task);
+    }
 
     if (record_task_create_event) {
         otterTaskCreate(task, parent, file, func, line);
@@ -257,9 +271,9 @@ void otterTaskCreate(otter_task_context *task, otter_task_context *parent, const
     otter_src_ref_t create_ref =
         get_source_location_ref(g_otter_state.trace_state, (otter_src_location_t){.file = file, .func = func, .line = line});
 
-    unique_id_t parent_id = otterTaskContext_get_task_context_id(parent);
-    unique_id_t child_id = otterTaskContext_get_task_context_id(task);
-    otter_string_ref_t label_ref = otterTaskContext_get_task_label_ref(task);
+    unique_id_t parent_id = task_context_get_id(parent);
+    unique_id_t child_id = task_context_get_id(task);
+    otter_string_ref_t label_ref = task_context_get_label(task);
 
     LOG_DEBUG("[%lu] create task (child of %lu)", child_id, parent_id);
 
@@ -299,19 +313,11 @@ otter_task_context *otterTaskStart(otter_task_context *task, const char *file, c
         otterSetActiveTask(task);
     }
 
-    // TODO: not great to pass this struct by value since I only need a few of the fields here
-    trace_task_region_attr_t task_attr;
-    task_attr.type = otter_task_explicit;
-    task_attr.id = otterTaskContext_get_task_context_id(task);
-    task_attr.parent_id = otterTaskContext_get_parent_task_context_id(task);
-    task_attr.flavour = otterTaskContext_get_task_flavour(task);
-    task_attr.label_ref = otterTaskContext_get_task_label_ref(task);
-    task_attr.init = otterTaskContext_get_init_location_ref(task);
-    LOG_DEBUG("[%lu] begin task (child of %lu)", task_attr.id, task_attr.parent_id);
+    unique_id_t task_id = task_context_get_id(task);
+    LOG_DEBUG("[%lu] begin task", task_id);
     otter_src_ref_t start_ref =
         get_source_location_ref(g_otter_state.trace_state, (otter_src_location_t){.file = file, .func = func, .line = line});
-    trace_graph_event_task_begin(get_thread_data()->location, otterTaskContext_get_task_context_id(task), start_ref,
-                                 get_thread_data()->tid);
+    trace_graph_event_task_begin(get_thread_data()->location, task_id, start_ref, get_thread_data()->tid);
 
     LOG_INFO_SRC(file, line, "task-start: task=%" PRIxPTR, (uintptr_t)task);
 
@@ -339,13 +345,13 @@ void otterTaskEnd(otter_task_context *completed, otter_task_context *resumed, co
         assert(get_thread_data()->active_task == completed);
     }
 
-    LOG_DEBUG("[%lu] end task", otterTaskContext_get_task_context_id(completed));
+    unique_id_t completed_id = task_context_get_id(completed);
+    LOG_DEBUG("[%lu] end task", completed_id);
     LOG_INFO_SRC(file, line, "task-end: task=%" PRIxPTR, (uintptr_t)completed);
 
     otter_src_ref_t end_ref = get_source_location_ref(g_otter_state.trace_state, (otter_src_location_t){.file = file, .func = func, .line = line});
-    trace_graph_event_task_end(get_thread_data()->location, otterTaskContext_get_task_context_id(completed), end_ref,
-                               get_thread_data()->tid);
-    otterTaskContext_delete(completed);
+    trace_graph_event_task_end(get_thread_data()->location, completed_id, end_ref, get_thread_data()->tid);
+    task_context_destroy(completed);
 
     otterSetActiveTask(NULL);
     if (resumed) {
@@ -409,7 +415,7 @@ static void i_otterSynchroniseTasksRecordEvent(otter_task_context *task, otter_t
     trace_sync_region_attr_t sync_attr;
     sync_attr.type = otter_sync_region_taskwait;
     sync_attr.sync_descendant_tasks = mode == otter_sync_descendants ? true : false;
-    sync_attr.encountering_task_id = otterTaskContext_get_task_context_id(task);
+    sync_attr.encountering_task_id = task_context_get_id(task);
     sync_attr.mode = to_trace_sync_mode(mode);
     trace_graph_synchronise_tasks(get_thread_data()->location, sync_attr.encountering_task_id, sync_attr, endpoint,
                                   src_ref, get_thread_data()->tid);
@@ -470,7 +476,7 @@ void otterPhaseBegin(const char *name, const char *file, const char *func, int l
 
     g_otter_state.phase_task = otterTaskInitialise(g_otter_state.root_task, 0, otter_no_add_to_pool, true, file, func, line,
                                      "OTTER PHASE: \"%s\" (%s:%d)", name, func, line);
-    unique_id_t phase_id = otterTaskContext_get_task_context_id(g_otter_state.phase_task);
+    unique_id_t phase_id = task_context_get_id(g_otter_state.phase_task);
     LOG_DEBUG("<phase-begin %lu> OTTER PHASE: \"%s\" (%s:%d in %s)", phase_id, name, file, line, func);
     otterTaskStart(g_otter_state.phase_task, file, func, line);
 
@@ -490,7 +496,7 @@ void otterPhaseEnd(const char *file, const char *func, int line) {
     assert(get_thread_data()->is_master_thread);
     assert(get_thread_data()->active_task == NULL);
 
-    unique_id_t phase_id = otterTaskContext_get_task_context_id(g_otter_state.phase_task);
+    unique_id_t phase_id = task_context_get_id(g_otter_state.phase_task);
     LOG_DEBUG("<phase-end %lu> (%s:%d in %s)", phase_id, file, line, func);
     otterTaskEnd(g_otter_state.phase_task, NULL, file, func, line);
     g_otter_state.phase_task = NULL;

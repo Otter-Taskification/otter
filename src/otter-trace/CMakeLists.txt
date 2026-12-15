@@ -12,7 +12,6 @@ add_library(otter-trace OBJECT
     trace-thread-data.c
     trace-task-data.c
     trace-parallel-data.c
-    trace-task-context.c
     source-location.c
     strings.c
 )

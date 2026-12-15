@@ -66,6 +66,24 @@ target_link_libraries(
 )
 
 add_executable(
+    task_context_test
+    task_context_test.cpp
+    "${PROJECT_SOURCE_DIR}/src/otter-task-graph/task-context.c"
+)
+target_include_directories(
+    task_context_test
+    PRIVATE
+    "${PROJECT_SOURCE_DIR}/src/otter-task-graph"
+    "${PROJECT_SOURCE_DIR}/include"
+    "${PROJECT_BINARY_DIR}/include"
+)
+target_link_libraries(
+    task_context_test
+    gtest_main
+    Otter::debug_level
+)
+
+add_executable(
     task_manager_test
     task_manager_test.cpp
     "${PROJECT_SOURCE_DIR}/src/otter-task-graph/task-manager.cpp"
@@ -88,6 +106,7 @@ include(GoogleTest)
 gtest_discover_tests(queue_test)
 gtest_discover_tests(stack_test)
 gtest_discover_tests(string_registry_test)
+gtest_discover_tests(task_context_test)
 gtest_discover_tests(task_manager_test)
 
 add_executable(

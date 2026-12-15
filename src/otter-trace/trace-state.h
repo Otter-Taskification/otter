@@ -48,7 +48,6 @@ typedef struct trace_state_t {
     uint64_t uint64_refs[NUM_REF_TYPES];
     uint32_t uint32_refs[NUM_REF_TYPES];
     uint64_t timestamp_datum;
-    uint64_t task_context_id;
   } ref_generators;
 } trace_state_t;
 

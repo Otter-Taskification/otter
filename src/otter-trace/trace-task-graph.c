@@ -19,7 +19,6 @@
 #include "public/otter-common.h"
 #include "public/otter-environment-variables.h"
 #include "public/otter-trace/trace-location.h"
-#include "public/otter-trace/trace-task-context-interface.h"
 #include "public/otter-trace/trace-task-graph.h"
 #include "public/otter-trace/trace-thread-data.h"
 #include "public/types/queue.h"

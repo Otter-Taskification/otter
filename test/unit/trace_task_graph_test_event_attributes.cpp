@@ -16,7 +16,6 @@ extern "C" {
 #include "public/otter-trace/trace-initialise.h"
 #include "public/otter-trace/strings.h"
 #include "public/otter-trace/source-location.h"
-#include "public/otter-trace/trace-task-context-interface.h"
 #include "src/otter-trace/trace-attributes.h"
 #include "src/otter-trace/trace-static-constants.h"
 }
@@ -190,6 +189,10 @@ protected:
     }
 
     void TearDown() override {
+        if (trace_state != nullptr) {
+            trace_finalise(trace_state);
+            trace_state = nullptr;
+        }
         // Clean up temporary files and directory
         if (temp_dir[0] != '\0') {
             char rm_cmd[256];
@@ -482,7 +485,25 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseYieldAndLeaveEndpointRe
 }
 
 TEST_F(TraceTaskGraphEventAttributesTest, ConsecutiveTraceSessionsAreIsolatedWithoutIdBleed) {
-    // Session 1: Initialise a trace and verify first task context ID is 0
+    auto read_location_refs = [](const char *anchor) {
+        std::vector<OTF2_LocationRef> refs;
+        OTF2_Reader *reader = OTF2_Reader_Open(anchor);
+        EXPECT_NE(reader, nullptr);
+        if (!reader) return refs;
+        OTF2_Reader_SetSerialCollectiveCallbacks(reader);
+        GlobalDefsRecord defs;
+        OTF2_GlobalDefReader *gdr = OTF2_Reader_GetGlobalDefReader(reader);
+        OTF2_GlobalDefReaderCallbacks *cbs = OTF2_GlobalDefReaderCallbacks_New();
+        OTF2_GlobalDefReaderCallbacks_SetLocationCallback(cbs, &on_global_def_location);
+        OTF2_Reader_RegisterGlobalDefCallbacks(reader, gdr, cbs, &defs);
+        OTF2_GlobalDefReaderCallbacks_Delete(cbs);
+        uint64_t defs_read = 0;
+        OTF2_Reader_ReadAllGlobalDefinitions(reader, gdr, &defs_read);
+        OTF2_Reader_Close(reader);
+        return defs.locations;
+    };
+
+    // Session 1: Initialise a trace, allocate multiple strings and locations
     char dir1[] = "/tmp/otter_session1_XXXXXX";
     ASSERT_NE(mkdtemp(dir1), nullptr);
 
@@ -497,17 +518,30 @@ TEST_F(TraceTaskGraphEventAttributesTest, ConsecutiveTraceSessionsAreIsolatedWit
 
     trace_state_t *state1 = trace_initialise(&opt1);
     ASSERT_NE(state1, nullptr);
+    char anchor1[256] = {0};
+    snprintf(anchor1, sizeof(anchor1), "%s/%s/%s.otf2", dir1, opt1.archive_name, opt1.archive_name);
 
-    otter_task_context *task1 = otterTaskContext_alloc();
-    otter_src_ref_t dummy_src = {0};
-    otterTaskContext_init(state1, task1, nullptr, 0, dummy_src);
-    unique_id_t id1 = otterTaskContext_get_task_context_id(task1);
-    EXPECT_EQ(id1, 0u);
-    otterTaskContext_delete(task1);
+    otter_string_ref_t s1_first = get_string_ref(state1, "probe_a");
+    otter_string_ref_t s1_second = get_string_ref(state1, "probe_b");
+    EXPECT_NE(s1_first, s1_second);
+
+    trace_location_def_t *loc1a = trace_new_location_definition(
+        state1, 0, otter_thread_initial, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
+    trace_location_def_t *loc1b = trace_new_location_definition(
+        state1, 1, otter_thread_worker, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
+    ASSERT_NE(loc1a, nullptr);
+    ASSERT_NE(loc1b, nullptr);
+    trace_destroy_location(loc1a);
+    trace_destroy_location(loc1b);
 
     ASSERT_TRUE(trace_finalise(state1));
 
-    // Session 2: Consecutive trace session in same process starts at id 0
+    auto locs1 = read_location_refs(anchor1);
+    ASSERT_EQ(locs1.size(), 2u);
+    EXPECT_EQ(locs1[0], 0u);
+    EXPECT_EQ(locs1[1], 1u);
+
+    // Session 2: Consecutive trace session in same process starts string and location refs fresh
     char dir2[] = "/tmp/otter_session2_XXXXXX";
     ASSERT_NE(mkdtemp(dir2), nullptr);
 
@@ -522,14 +556,22 @@ TEST_F(TraceTaskGraphEventAttributesTest, ConsecutiveTraceSessionsAreIsolatedWit
 
     trace_state_t *state2 = trace_initialise(&opt2);
     ASSERT_NE(state2, nullptr);
+    char anchor2[256] = {0};
+    snprintf(anchor2, sizeof(anchor2), "%s/%s/%s.otf2", dir2, opt2.archive_name, opt2.archive_name);
 
-    otter_task_context *task2 = otterTaskContext_alloc();
-    otterTaskContext_init(state2, task2, nullptr, 0, dummy_src);
-    unique_id_t id2 = otterTaskContext_get_task_context_id(task2);
-    EXPECT_EQ(id2, 0u);
-    otterTaskContext_delete(task2);
+    otter_string_ref_t s2_first = get_string_ref(state2, "probe_a");
+    EXPECT_EQ(s2_first, s1_first);
+
+    trace_location_def_t *loc2a = trace_new_location_definition(
+        state2, 0, otter_thread_initial, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
+    ASSERT_NE(loc2a, nullptr);
+    trace_destroy_location(loc2a);
 
     ASSERT_TRUE(trace_finalise(state2));
+
+    auto locs2 = read_location_refs(anchor2);
+    ASSERT_EQ(locs2.size(), 1u);
+    EXPECT_EQ(locs2[0], 0u);
 
     char rm_cmd[256];
     snprintf(rm_cmd, sizeof(rm_cmd), "rm -rf %s %s", dir1, dir2);

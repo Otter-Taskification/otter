@@ -20,13 +20,13 @@
 #include "public/otter-environment-variables.h"
 #include "public/otter-trace/trace-location.h"
 #include "public/otter-trace/trace-task-graph.h"
-#include "public/otter-trace/trace-thread-data.h"
 #include "public/types/queue.h"
 
 #include "trace-archive-impl.h"
 #include "trace-attribute-lookup.h"
 #include "trace-attributes.h"
 #include "trace-check-error-code.h"
+#include "trace-location-impl.h"
 #include "trace-state.h"
 #include "trace-timestamp.h"
 #include "trace-types-as-labels.h"
@@ -75,8 +75,7 @@ void trace_graph_event_task_create(trace_location_def_t *location,
                                    unique_id_t encountering_task_id,
                                    unique_id_t new_task_id,
                                    otter_string_ref_t task_label,
-                                   otter_src_ref_t create_ref,
-                                   int tid) {
+                                   otter_src_ref_t create_ref) {
   LOG_DEBUG("record task-graph event: task create");
 
   OTF2_ErrorCode err = OTF2_SUCCESS;
@@ -118,7 +117,8 @@ void trace_graph_event_task_create(trace_location_def_t *location,
   err = OTF2_AttributeList_AddInt32(attr, attr_cpu, sched_getcpu());
   CHECK_OTF2_ERROR_CODE(err);
 
-  err = OTF2_AttributeList_AddInt32(attr, attr_tid, tid);
+  err = OTF2_AttributeList_AddInt32(attr, attr_tid,
+                                    trace_location_get_tid(location));
   CHECK_OTF2_ERROR_CODE(err);
 
   err = OTF2_EvtWriter_ThreadTaskCreate(event_writer, attr,
@@ -143,8 +143,7 @@ void trace_graph_event_task_create(trace_location_def_t *location,
  */
 void trace_graph_event_task_begin(trace_location_def_t *location,
                                   unique_id_t encountering_task_id,
-                                  otter_src_ref_t start_ref,
-                                  int tid) {
+                                  otter_src_ref_t start_ref) {
   LOG_DEBUG("record task-graph event: task begin");
 
   OTF2_ErrorCode err = OTF2_SUCCESS;
@@ -177,7 +176,8 @@ void trace_graph_event_task_begin(trace_location_def_t *location,
   err = OTF2_AttributeList_AddInt32(attr, attr_cpu, sched_getcpu());
   CHECK_OTF2_ERROR_CODE(err);
 
-  err = OTF2_AttributeList_AddInt32(attr, attr_tid, tid);
+  err = OTF2_AttributeList_AddInt32(attr, attr_tid,
+                                    trace_location_get_tid(location));
   CHECK_OTF2_ERROR_CODE(err);
 
   // Record event
@@ -202,8 +202,7 @@ void trace_graph_event_task_begin(trace_location_def_t *location,
  */
 void trace_graph_event_task_end(trace_location_def_t *location,
                                 unique_id_t encountering_task_id,
-                                otter_src_ref_t end_ref,
-                                int tid) {
+                                otter_src_ref_t end_ref) {
   LOG_DEBUG("record task-graph event: task leave");
 
   OTF2_ErrorCode err = OTF2_SUCCESS;
@@ -235,7 +234,8 @@ void trace_graph_event_task_end(trace_location_def_t *location,
   err = OTF2_AttributeList_AddInt32(attr, attr_cpu, sched_getcpu());
   CHECK_OTF2_ERROR_CODE(err);
 
-  err = OTF2_AttributeList_AddInt32(attr, attr_tid, tid);
+  err = OTF2_AttributeList_AddInt32(attr, attr_tid,
+                                    trace_location_get_tid(location));
   CHECK_OTF2_ERROR_CODE(err);
 
   err = OTF2_EvtWriter_ThreadTaskSwitch(
@@ -259,8 +259,7 @@ void trace_graph_synchronise_tasks(trace_location_def_t *location,
                                    unique_id_t encountering_task_id,
                                    trace_sync_region_attr_t sync_attr,
                                    trace_endpoint_t endpoint,
-                                   otter_src_ref_t src_ref,
-                                   int tid) {
+                                   otter_src_ref_t src_ref) {
   LOG_DEBUG("record task-graph event: synchronise");
 
   OTF2_ErrorCode err = OTF2_SUCCESS;
@@ -319,7 +318,8 @@ void trace_graph_synchronise_tasks(trace_location_def_t *location,
   err = OTF2_AttributeList_AddInt32(attr, attr_cpu, sched_getcpu());
   CHECK_OTF2_ERROR_CODE(err);
 
-  err = OTF2_AttributeList_AddInt32(attr, attr_tid, tid);
+  err = OTF2_AttributeList_AddInt32(attr, attr_tid,
+                                    trace_location_get_tid(location));
   CHECK_OTF2_ERROR_CODE(err);
 
   switch (endpoint) {

@@ -23,6 +23,7 @@
 #include "trace-attribute-lookup.h"
 #include "trace-attributes.h"
 #include "trace-check-error-code.h"
+#include "trace-location-impl.h"
 #include "trace-static-constants.h"
 #include "trace-timestamp.h"
 #include "trace-types-as-labels.h"

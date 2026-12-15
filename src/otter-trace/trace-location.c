@@ -8,12 +8,20 @@
  */
 
 #include "public/feature-macros.h"
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#if !defined(SYS_gettid)
+#error No SYS_gettid
+#endif
 
 #include "public/otter-trace/trace-location.h"
+#include "public/otter-trace/trace-region-def.h"
 #include "trace-archive-impl.h"
 #include "trace-attribute-lookup.h"
 #include "trace-attributes.h"
 #include "trace-check-error-code.h"
+#include "trace-location-impl.h"
 #include "trace-state.h"
 #include "trace-static-constants.h"
 #include "trace-types-as-labels.h"
@@ -22,16 +30,18 @@
 #include "public/debug.h"
 #include "public/types/queue.h"
 #include "public/types/stack.h"
+#include <assert.h>
+#include <inttypes.h>
 #include <otf2/otf2.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stdlib.h>
-#include <assert.h>
 
 typedef struct trace_location_def_t {
   trace_state_t *state;
   uint64_t timestamp_datum;
   unique_id_t id;
+  int tid;
   otter_thread_t thread_type;
   uint64_t events;
   otter_stack_t *rgn_stack;
@@ -53,6 +63,17 @@ uint64_t trace_location_get_timestamp(trace_location_def_t *loc) {
   return get_timestamp() - (loc != NULL ? loc->timestamp_datum : 0);
 }
 
+trace_location_def_t *trace_location_create(trace_state_t *state,
+                                            otter_thread_t thread_type) {
+  assert(state != NULL);
+  unique_id_t id = get_unique_thread_id(state);
+  trace_location_def_t *loc = trace_new_location_definition(
+      state, id, thread_type, OTF2_LOCATION_TYPE_CPU_THREAD,
+      DEFAULT_LOCATION_GRP);
+  LOG_INFO("create location %" PRIu64 ", gettid=%d", id, loc->tid);
+  return loc;
+}
+
 trace_location_def_t *
 trace_new_location_definition(trace_state_t *state, unique_id_t id,
                               otter_thread_t thread_type,
@@ -64,6 +85,7 @@ trace_new_location_definition(trace_state_t *state, unique_id_t id,
   *new = (trace_location_def_t){.state = state,
                                 .timestamp_datum = state->ref_generators.timestamp_datum,
                                 .id = id,
+                                .tid = (int)syscall(SYS_gettid),
                                 .thread_type = thread_type,
                                 .events = 0,
                                 .ref = get_unique_loc_ref(state),
@@ -156,6 +178,10 @@ size_t trace_location_get_num_region_def(trace_location_def_t *loc) {
 }
 
 unique_id_t trace_location_get_id(trace_location_def_t *loc) { return loc->id; }
+
+int trace_location_get_tid(trace_location_def_t *loc) {
+  return loc != NULL ? loc->tid : -1;
+}
 
 otter_thread_t trace_location_get_thread_type(trace_location_def_t *loc) {
   return loc->thread_type;

@@ -2,6 +2,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
+#include <sys/syscall.h>
 #include <climits>
 #include <vector>
 #include <map>
@@ -17,7 +18,6 @@ extern "C" {
 #include "public/otter-trace/strings.h"
 #include "public/otter-trace/source-location.h"
 #include "src/otter-trace/trace-attributes.h"
-#include "src/otter-trace/trace-static-constants.h"
 }
 
 namespace {
@@ -209,10 +209,10 @@ protected:
                                RegisterCallbacksFn register_callbacks,
                                EventAttributesRecord &record,
                                std::map<OTF2_StringRef, std::string> *out_strings = nullptr) {
-        // 1. Create dummy location (representing the thread doing the writing)
-        trace_location_def_t *location = trace_new_location_definition(
-            trace_state, 1, otter_thread_initial, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
+        // 1. Create dummy location via OTF2-free factory
+        trace_location_def_t *location = trace_location_create(trace_state, otter_thread_initial);
         ASSERT_NE(location, nullptr);
+        EXPECT_EQ(trace_location_get_tid(location), static_cast<int>(syscall(SYS_gettid)));
 
         // 2. Call writer callback to record the event
         write_event(location, trace_state);
@@ -290,6 +290,9 @@ protected:
         ASSERT_TRUE(record.event_received);
         // Verify timestamp is datum-relative (small, near 0) rather than raw monotonic time (billions of nanoseconds)
         EXPECT_LT(record.time, 1000000000ULL);
+        // Verify OS tid captured on Trace Location is recorded in attr_tid
+        ASSERT_TRUE(record.attributes[attr_tid].present);
+        EXPECT_EQ(record.attributes[attr_tid].value.int32, static_cast<int>(syscall(SYS_gettid)));
     }
 };
 
@@ -303,8 +306,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskCreateEventContainsRequiredAttribu
             .func = "sample_func",
             .line = 50
         });
-        int tid = 0;
-        trace_graph_event_task_create(location, encountering_task_id, new_task_id, task_label, create_ref, tid);
+        trace_graph_event_task_create(location, encountering_task_id, new_task_id, task_label, create_ref);
     };
 
     auto register_callbacks = [](OTF2_GlobalEvtReaderCallbacks *cbs) {
@@ -335,8 +337,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskBeginEventContainsRequiredAttribut
             .func = "sample_func",
             .line = 60
         });
-        int tid = 0;
-        trace_graph_event_task_begin(location, encountering_task_id, start_ref, tid);
+        trace_graph_event_task_begin(location, encountering_task_id, start_ref);
     };
 
     auto register_callbacks = [](OTF2_GlobalEvtReaderCallbacks *cbs) {
@@ -365,8 +366,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskEndEventContainsRequiredAttributes
             .func = "sample_func",
             .line = 70
         });
-        int tid = 0;
-        trace_graph_event_task_end(location, encountering_task_id, end_ref, tid);
+        trace_graph_event_task_end(location, encountering_task_id, end_ref);
     };
 
     auto register_callbacks = [](OTF2_GlobalEvtReaderCallbacks *cbs) {
@@ -401,8 +401,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseTasksEventContainsRequi
             .func = "sample_func",
             .line = 80
         });
-        int tid = 0;
-        trace_graph_synchronise_tasks(location, encountering_task_id, sync_attr, trace_endpoint_enter, sync_ref, tid);
+        trace_graph_synchronise_tasks(location, encountering_task_id, sync_attr, trace_endpoint_enter, sync_ref);
     };
 
     auto register_callbacks = [](OTF2_GlobalEvtReaderCallbacks *cbs) {
@@ -437,7 +436,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskCreateTranslatesUndefinedTaskIdToO
             .func = "sample_func",
             .line = 10
         });
-        trace_graph_event_task_create(location, OTTER_TASK_ID_UNDEFINED, 0, task_label, create_ref, 0);
+        trace_graph_event_task_create(location, OTTER_TASK_ID_UNDEFINED, 0, task_label, create_ref);
     };
 
     auto register_callbacks = [](OTF2_GlobalEvtReaderCallbacks *cbs) {
@@ -467,7 +466,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseYieldAndLeaveEndpointRe
             .func = "sample_func",
             .line = 85
         });
-        trace_graph_synchronise_tasks(location, encountering_task_id, sync_attr, trace_endpoint_leave, sync_ref, 0);
+        trace_graph_synchronise_tasks(location, encountering_task_id, sync_attr, trace_endpoint_leave, sync_ref);
     };
 
     auto register_callbacks = [](OTF2_GlobalEvtReaderCallbacks *cbs) {
@@ -525,12 +524,12 @@ TEST_F(TraceTaskGraphEventAttributesTest, ConsecutiveTraceSessionsAreIsolatedWit
     otter_string_ref_t s1_second = get_string_ref(state1, "probe_b");
     EXPECT_NE(s1_first, s1_second);
 
-    trace_location_def_t *loc1a = trace_new_location_definition(
-        state1, 0, otter_thread_initial, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
-    trace_location_def_t *loc1b = trace_new_location_definition(
-        state1, 1, otter_thread_worker, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
+    trace_location_def_t *loc1a = trace_location_create(state1, otter_thread_initial);
+    trace_location_def_t *loc1b = trace_location_create(state1, otter_thread_worker);
     ASSERT_NE(loc1a, nullptr);
     ASSERT_NE(loc1b, nullptr);
+    EXPECT_EQ(trace_location_get_id(loc1a), 0u);
+    EXPECT_EQ(trace_location_get_id(loc1b), 1u);
     trace_destroy_location(loc1a);
     trace_destroy_location(loc1b);
 
@@ -562,9 +561,9 @@ TEST_F(TraceTaskGraphEventAttributesTest, ConsecutiveTraceSessionsAreIsolatedWit
     otter_string_ref_t s2_first = get_string_ref(state2, "probe_a");
     EXPECT_EQ(s2_first, s1_first);
 
-    trace_location_def_t *loc2a = trace_new_location_definition(
-        state2, 0, otter_thread_initial, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
+    trace_location_def_t *loc2a = trace_location_create(state2, otter_thread_initial);
     ASSERT_NE(loc2a, nullptr);
+    EXPECT_EQ(trace_location_get_id(loc2a), 0u);
     trace_destroy_location(loc2a);
 
     ASSERT_TRUE(trace_finalise(state2));

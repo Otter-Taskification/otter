@@ -1,5 +1,6 @@
 #include "public/otter-trace/trace-task-data.h"
 #include "public/otter-trace/trace-location.h"
+#include "public/otter-trace/trace-region-def.h"
 #include "trace-unique-refs.h"
 #include <stdlib.h>
 typedef struct task_data_t {

@@ -9,7 +9,6 @@ add_library(otter-trace OBJECT
     trace-archive.c
     trace-initialise.c
     trace-unique-refs.c
-    trace-thread-data.c
     trace-task-data.c
     trace-parallel-data.c
     source-location.c

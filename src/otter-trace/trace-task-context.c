@@ -20,7 +20,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#define TASK_ID_UNDEFINED OTF2_UNDEFINED_UINT64
+#define TASK_ID_UNDEFINED OTTER_TASK_ID_UNDEFINED
 
 struct otter_task_context {
   unique_id_t task_context_id;

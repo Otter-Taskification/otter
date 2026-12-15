@@ -387,8 +387,22 @@ size_t otterTaskGetPoolSize(const char *format) {
     return task_manager_pool_size(g_otter_state.task_manager, format);
 }
 
-void i_otterSynchroniseTasksRecordEvent(otter_task_context *task, otter_task_sync_t mode, otter_endpoint_t endpoint,
-                                        const char *file, const char *func, int line) {
+static trace_task_sync_t to_trace_sync_mode(otter_task_sync_t mode) {
+    switch (mode) {
+    case otter_sync_children:
+        return trace_sync_children;
+    case otter_sync_descendants:
+        return trace_sync_descendants;
+    case otter_sync_yield:
+        return trace_sync_yield;
+    }
+    assert(false && "invalid otter_task_sync_t value");
+    return trace_sync_children;
+}
+
+static void i_otterSynchroniseTasksRecordEvent(otter_task_context *task, otter_task_sync_t mode,
+                                               trace_endpoint_t endpoint, const char *file, const char *func,
+                                               int line) {
     assert(task != NULL);
     otter_src_location_t src = {.file = file, .func = func, .line = line};
     otter_src_ref_t src_ref = get_source_location_ref(g_otter_state.trace_state, src);
@@ -396,7 +410,7 @@ void i_otterSynchroniseTasksRecordEvent(otter_task_context *task, otter_task_syn
     sync_attr.type = otter_sync_region_taskwait;
     sync_attr.sync_descendant_tasks = mode == otter_sync_descendants ? true : false;
     sync_attr.encountering_task_id = otterTaskContext_get_task_context_id(task);
-    sync_attr.mode = mode;
+    sync_attr.mode = to_trace_sync_mode(mode);
     trace_graph_synchronise_tasks(get_thread_data()->location, sync_attr.encountering_task_id, sync_attr, endpoint,
                                   src_ref, get_thread_data()->tid);
 }
@@ -417,10 +431,11 @@ otter_task_context *otterSuspendActiveTask(otter_task_sync_t mode, const char *f
 
     // fall back to phase_task then root_task
     if (suspended != NULL) {
-        i_otterSynchroniseTasksRecordEvent(suspended, mode, otter_endpoint_enter, file, func, line);
+        i_otterSynchroniseTasksRecordEvent(suspended, mode, trace_endpoint_enter, file, func, line);
     } else {
-        i_otterSynchroniseTasksRecordEvent((g_otter_state.phase_task ? g_otter_state.phase_task : g_otter_state.root_task), mode, otter_endpoint_enter, file,
-                                           func, line);
+        i_otterSynchroniseTasksRecordEvent(
+            (g_otter_state.phase_task ? g_otter_state.phase_task : g_otter_state.root_task), mode, trace_endpoint_enter,
+            file, func, line);
     }
     return suspended;
 }
@@ -431,7 +446,7 @@ otter_task_context *otterResumeSuspendedTask(otter_task_context *task, otter_tas
     assert(get_thread_data()->active_task == NULL);
     // fall back to phase or root task
     otter_task_context *resumed = task ? task : (g_otter_state.phase_task ? g_otter_state.phase_task : g_otter_state.root_task);
-    i_otterSynchroniseTasksRecordEvent(resumed, mode, otter_endpoint_leave, file, func, line);
+    i_otterSynchroniseTasksRecordEvent(resumed, mode, trace_endpoint_leave, file, func, line);
     // resume the given task, unless it is the phase task or the root task
     if ((resumed == g_otter_state.phase_task) || (resumed == g_otter_state.root_task)) {
         resumed = NULL;

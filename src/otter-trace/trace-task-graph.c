@@ -68,6 +68,10 @@ static inline void *get_user_code_return_address(void) {
   return NULL;
 }
 
+static inline uint64_t to_otf2_task_id(unique_id_t task_id) {
+  return task_id == OTTER_TASK_ID_UNDEFINED ? OTF2_UNDEFINED_UINT64 : task_id;
+}
+
 void trace_graph_event_task_create(trace_location_def_t *location,
                                    unique_id_t encountering_task_id,
                                    unique_id_t new_task_id,
@@ -83,10 +87,11 @@ void trace_graph_event_task_create(trace_location_def_t *location,
   trace_location_get_otf2(location, NULL, &event_writer, NULL);
 
   err = OTF2_AttributeList_AddUint64(attr, attr_encountering_task_id,
-                                     encountering_task_id);
+                                     to_otf2_task_id(encountering_task_id));
   CHECK_OTF2_ERROR_CODE(err);
 
-  err = OTF2_AttributeList_AddUint64(attr, attr_unique_id, new_task_id);
+  err = OTF2_AttributeList_AddUint64(attr, attr_unique_id,
+                                     to_otf2_task_id(new_task_id));
   CHECK_OTF2_ERROR_CODE(err);
 
   err =
@@ -150,7 +155,7 @@ void trace_graph_event_task_begin(trace_location_def_t *location,
   trace_location_get_otf2(location, NULL, &event_writer, NULL);
 
   err = OTF2_AttributeList_AddUint64(attr, attr_encountering_task_id,
-                                     encountering_task_id);
+                                     to_otf2_task_id(encountering_task_id));
   CHECK_OTF2_ERROR_CODE(err);
 
   err = OTF2_AttributeList_AddStringRef(
@@ -209,7 +214,7 @@ void trace_graph_event_task_end(trace_location_def_t *location,
   trace_location_get_otf2(location, NULL, &event_writer, NULL);
 
   err = OTF2_AttributeList_AddUint64(attr, attr_encountering_task_id,
-                                     encountering_task_id);
+                                     to_otf2_task_id(encountering_task_id));
   CHECK_OTF2_ERROR_CODE(err);
 
   err = OTF2_AttributeList_AddStringRef(
@@ -254,7 +259,7 @@ void trace_graph_event_task_end(trace_location_def_t *location,
 void trace_graph_synchronise_tasks(trace_location_def_t *location,
                                    unique_id_t encountering_task_id,
                                    trace_sync_region_attr_t sync_attr,
-                                   otter_endpoint_t endpoint,
+                                   trace_endpoint_t endpoint,
                                    otter_src_ref_t src_ref,
                                    int tid) {
   LOG_DEBUG("record task-graph event: synchronise");
@@ -266,7 +271,7 @@ void trace_graph_synchronise_tasks(trace_location_def_t *location,
   trace_location_get_otf2(location, NULL, &event_writer, NULL);
 
   err = OTF2_AttributeList_AddUint64(attr, attr_encountering_task_id,
-                                     encountering_task_id);
+                                     to_otf2_task_id(encountering_task_id));
   CHECK_OTF2_ERROR_CODE(err);
 
   err = OTF2_AttributeList_AddStringRef(
@@ -276,15 +281,15 @@ void trace_graph_synchronise_tasks(trace_location_def_t *location,
 
   OTF2_StringRef event_type, endpoint_str;
   switch (endpoint) {
-  case otter_endpoint_enter:
+  case trace_endpoint_enter:
     event_type = attr_label_ref[attr_event_type_sync_begin];
     endpoint_str = attr_label_ref[attr_endpoint_enter];
     break;
-  case otter_endpoint_leave:
+  case trace_endpoint_leave:
     event_type = attr_label_ref[attr_event_type_sync_end];
     endpoint_str = attr_label_ref[attr_endpoint_leave];
     break;
-  case otter_endpoint_discrete:
+  case trace_endpoint_discrete:
     event_type = attr_label_ref[attr_event_type_sync_begin];
     endpoint_str = attr_label_ref[attr_endpoint_discrete];
     break;
@@ -319,12 +324,12 @@ void trace_graph_synchronise_tasks(trace_location_def_t *location,
   CHECK_OTF2_ERROR_CODE(err);
 
   switch (endpoint) {
-  case otter_endpoint_enter:
-  case otter_endpoint_discrete:
+  case trace_endpoint_enter:
+  case trace_endpoint_discrete:
     err = OTF2_EvtWriter_Enter(event_writer, attr, trace_location_get_timestamp(location),
                                OTF2_UNDEFINED_REGION);
     break;
-  case otter_endpoint_leave:
+  case trace_endpoint_leave:
     err = OTF2_EvtWriter_Leave(event_writer, attr, trace_location_get_timestamp(location),
                                OTF2_UNDEFINED_REGION);
     break;

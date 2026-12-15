@@ -57,13 +57,29 @@ typedef enum {
 
 /**
  * @brief Defines whether a task synchronisation construct should apply a
- * synchronisation constraint to immediate child tasks or all descendant tasks.
+ * synchronisation constraint to immediate child tasks or all descendant tasks,
+ * or yield without a synchronisation constraint.
  *
  * Where they are exposed to the user, a module should wrap this in its own enum
  * type so as not to expose the internal interface between otter modules.
  *
  */
-typedef enum { trace_sync_children, trace_sync_descendants } trace_task_sync_t;
+typedef enum {
+  trace_sync_children = 0,
+  trace_sync_descendants = 1,
+  trace_sync_yield = 2
+} trace_task_sync_t;
+
+/**
+ * @brief Indicates the endpoint of an event i.e. whether it represents entry to
+ * or exit from some region of code, or a discrete event.
+ *
+ */
+typedef enum {
+  trace_endpoint_enter = 0,
+  trace_endpoint_leave = 1,
+  trace_endpoint_discrete = 2
+} trace_endpoint_t;
 
 typedef enum { otter_phase_region_generic = 1 } otter_phase_region_t;
 

@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 typedef uint64_t unique_id_t;
+#define OTTER_TASK_ID_UNDEFINED UINT64_MAX
 typedef uint32_t otter_string_ref_t;
 #define OTTER_STRING_UNDEFINED 0
 

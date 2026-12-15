@@ -5,6 +5,7 @@
 #include <climits>
 #include <vector>
 #include <map>
+#include <string>
 #include <functional>
 #include <otf2/otf2.h>
 
@@ -35,14 +36,27 @@ struct EventAttributesRecord {
     std::map<OTF2_AttributeRef, AttributeEntry> attributes;
 };
 
+struct GlobalDefsRecord {
+    std::vector<OTF2_LocationRef> locations;
+    std::map<OTF2_StringRef, std::string> strings;
+};
+
 OTF2_CallbackCode on_global_def_location(void *userData,
                                          OTF2_LocationRef self,
                                          OTF2_StringRef /*name*/,
                                          OTF2_LocationType /*locationType*/,
                                          uint64_t /*numberOfEvents*/,
                                          OTF2_LocationGroupRef /*locationGroup*/) {
-    auto *locations = static_cast<std::vector<OTF2_LocationRef> *>(userData);
-    locations->push_back(self);
+    auto *defs = static_cast<GlobalDefsRecord *>(userData);
+    defs->locations.push_back(self);
+    return OTF2_CALLBACK_SUCCESS;
+}
+
+OTF2_CallbackCode on_global_def_string(void *userData,
+                                       OTF2_StringRef self,
+                                       const char *string) {
+    auto *defs = static_cast<GlobalDefsRecord *>(userData);
+    defs->strings[self] = string;
     return OTF2_CALLBACK_SUCCESS;
 }
 
@@ -190,7 +204,8 @@ protected:
 
     void RunEventAttributeTest(EventWriterFn write_event,
                                RegisterCallbacksFn register_callbacks,
-                               EventAttributesRecord &record) {
+                               EventAttributesRecord &record,
+                               std::map<OTF2_StringRef, std::string> *out_strings = nullptr) {
         // 1. Create dummy location (representing the thread doing the writing)
         trace_location_def_t *location = trace_new_location_definition(
             trace_state, 1, otter_thread_initial, OTF2_LOCATION_TYPE_CPU_THREAD, DEFAULT_LOCATION_GRP);
@@ -213,26 +228,31 @@ protected:
 
         OTF2_Reader_SetSerialCollectiveCallbacks(reader);
 
-        std::vector<OTF2_LocationRef> locations;
+        GlobalDefsRecord defs;
         OTF2_GlobalDefReader *global_def_reader = OTF2_Reader_GetGlobalDefReader(reader);
         ASSERT_NE(global_def_reader, nullptr);
 
         OTF2_GlobalDefReaderCallbacks *global_def_callbacks = OTF2_GlobalDefReaderCallbacks_New();
         OTF2_GlobalDefReaderCallbacks_SetLocationCallback(global_def_callbacks, &on_global_def_location);
-        OTF2_Reader_RegisterGlobalDefCallbacks(reader, global_def_reader, global_def_callbacks, &locations);
+        OTF2_GlobalDefReaderCallbacks_SetStringCallback(global_def_callbacks, &on_global_def_string);
+        OTF2_Reader_RegisterGlobalDefCallbacks(reader, global_def_reader, global_def_callbacks, &defs);
         OTF2_GlobalDefReaderCallbacks_Delete(global_def_callbacks);
 
         uint64_t definitions_read = 0;
         OTF2_Reader_ReadAllGlobalDefinitions(reader, global_def_reader, &definitions_read);
 
-        for (auto loc_ref : locations) {
+        if (out_strings != nullptr) {
+            *out_strings = defs.strings;
+        }
+
+        for (auto loc_ref : defs.locations) {
             OTF2_Reader_SelectLocation(reader, loc_ref);
         }
 
         bool open_def_ok = (OTF2_Reader_OpenDefFiles(reader) == OTF2_SUCCESS);
         ASSERT_EQ(OTF2_Reader_OpenEvtFiles(reader), OTF2_SUCCESS);
 
-        for (auto loc_ref : locations) {
+        for (auto loc_ref : defs.locations) {
             if (open_def_ok) {
                 OTF2_DefReader *def_reader = OTF2_Reader_GetDefReader(reader, loc_ref);
                 if (def_reader) {
@@ -371,7 +391,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseTasksEventContainsRequi
             .type = otter_sync_region_taskwait,
             .sync_descendant_tasks = true,
             .encountering_task_id = encountering_task_id,
-            .mode = otter_sync_children
+            .mode = trace_sync_children
         };
         otter_src_ref_t sync_ref = get_source_location_ref(state, (otter_src_location_t){
             .file = "sample.c",
@@ -379,7 +399,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseTasksEventContainsRequi
             .line = 80
         });
         int tid = 0;
-        trace_graph_synchronise_tasks(location, encountering_task_id, sync_attr, otter_endpoint_enter, sync_ref, tid);
+        trace_graph_synchronise_tasks(location, encountering_task_id, sync_attr, trace_endpoint_enter, sync_ref, tid);
     };
 
     auto register_callbacks = [](OTF2_GlobalEvtReaderCallbacks *cbs) {
@@ -387,7 +407,8 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseTasksEventContainsRequi
     };
 
     EventAttributesRecord record;
-    RunEventAttributeTest(write_event, register_callbacks, record);
+    std::map<OTF2_StringRef, std::string> strings;
+    RunEventAttributeTest(write_event, register_callbacks, record, &strings);
 
     #define EVENT_TYPE_synchronise_tasks
     #define EVENT_REQUIRES_ATTR(attr_name, expected_type) \
@@ -400,6 +421,64 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseTasksEventContainsRequi
     #include "src/otter-trace/trace-event-required-attribute-defs.h"
     #undef EVENT_REQUIRES_ATTR
     #undef EVENT_TYPE_synchronise_tasks
+
+    EXPECT_EQ(record.attributes[attr_sync_mode].value.int32, static_cast<int32_t>(trace_sync_children));
+    EXPECT_EQ(strings[record.attributes[attr_endpoint].value.stringRef], "enter");
+}
+
+TEST_F(TraceTaskGraphEventAttributesTest, TaskCreateTranslatesUndefinedTaskIdToOtf2UndefinedUint64) {
+    auto write_event = [](trace_location_def_t *location, trace_state_t *state) {
+        otter_string_ref_t task_label = get_string_ref(state, "root_task");
+        otter_src_ref_t create_ref = get_source_location_ref(state, (otter_src_location_t){
+            .file = "sample.c",
+            .func = "sample_func",
+            .line = 10
+        });
+        trace_graph_event_task_create(location, OTTER_TASK_ID_UNDEFINED, 0, task_label, create_ref, 0);
+    };
+
+    auto register_callbacks = [](OTF2_GlobalEvtReaderCallbacks *cbs) {
+        OTF2_GlobalEvtReaderCallbacks_SetThreadTaskCreateCallback(cbs, &on_thread_task_create);
+    };
+
+    EventAttributesRecord record;
+    RunEventAttributeTest(write_event, register_callbacks, record);
+
+    ASSERT_TRUE(record.attributes[attr_encountering_task_id].present);
+    EXPECT_EQ(record.attributes[attr_encountering_task_id].value.uint64, OTF2_UNDEFINED_UINT64);
+    ASSERT_TRUE(record.attributes[attr_unique_id].present);
+    EXPECT_EQ(record.attributes[attr_unique_id].value.uint64, 0ULL);
+}
+
+TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseYieldAndLeaveEndpointRecorded) {
+    auto write_event = [](trace_location_def_t *location, trace_state_t *state) {
+        unique_id_t encountering_task_id = 7;
+        trace_sync_region_attr_t sync_attr = {
+            .type = otter_sync_region_taskwait,
+            .sync_descendant_tasks = false,
+            .encountering_task_id = encountering_task_id,
+            .mode = trace_sync_yield
+        };
+        otter_src_ref_t sync_ref = get_source_location_ref(state, (otter_src_location_t){
+            .file = "sample.c",
+            .func = "sample_func",
+            .line = 85
+        });
+        trace_graph_synchronise_tasks(location, encountering_task_id, sync_attr, trace_endpoint_leave, sync_ref, 0);
+    };
+
+    auto register_callbacks = [](OTF2_GlobalEvtReaderCallbacks *cbs) {
+        OTF2_GlobalEvtReaderCallbacks_SetLeaveCallback(cbs, &on_thread_synchronise_tasks);
+    };
+
+    EventAttributesRecord record;
+    std::map<OTF2_StringRef, std::string> strings;
+    RunEventAttributeTest(write_event, register_callbacks, record, &strings);
+
+    EXPECT_EQ(record.attributes[attr_sync_mode].value.int32, static_cast<int32_t>(trace_sync_yield));
+    EXPECT_EQ(record.attributes[attr_sync_descendant_tasks].value.uint8, 0u);
+    EXPECT_EQ(strings[record.attributes[attr_endpoint].value.stringRef], "leave");
+    EXPECT_EQ(strings[record.attributes[attr_event_type].value.stringRef], "sync_end");
 }
 
 TEST_F(TraceTaskGraphEventAttributesTest, ConsecutiveTraceSessionsAreIsolatedWithoutIdBleed) {

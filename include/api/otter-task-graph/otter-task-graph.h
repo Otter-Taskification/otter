@@ -33,17 +33,11 @@ typedef struct otter_task_context otter_task_context;
  * A value of "yield" indicates that the task may be suspended to allow other tasks to be scheduled,
  * but that no synchronisation constraint applies to this task i.e. it could be immediately resumed.
  *
- * @see otterSynchroniseTasks
+ * @see otterSuspendActiveTask
+ * @see otterResumeSuspendedTask
  *
  */
 typedef enum otter_task_sync_t { otter_sync_children, otter_sync_descendants, otter_sync_yield } otter_task_sync_t;
-
-/**
- * @brief Indicates the endpoint of an event i.e. whether it represents entry to
- * or exit from some region of code, or a discrete event.
- *
- */
-typedef enum { otter_endpoint_enter = 0, otter_endpoint_leave = 1, otter_endpoint_discrete = 2 } otter_endpoint_t;
 
 /**
  * @brief Used to indicate whether a task should be added to a given task pool.
@@ -271,53 +265,44 @@ size_t otterTaskGetPoolSize(const char *format);
  ******/
 
 /**
- * @brief Indicate a synchronisation constraint on the children or descendants
- * of the encountering task.
+ * @brief Suspend the encountering thread's active task at a synchronisation
+ * point (or yield).
  *
- * When endpoint is `otter_endpoint_enter`, inspect the thread's private storage to get
- * the handle of the active task. If there is no active task, use the current phase or
- * the implicit global phase if there is no active phase. Return a taskwait-enter event.
- * The return value is the handle of the suspended task, or NULL if there is no active task.
+ * Inspects the thread's active task, clears it, and records a task-sync enter
+ * event for that task (falling back to the current phase task or implicit root
+ * task when no task is active).
  *
- * When endpoint is `otter_endpoint_leave`, set the given `task` as the thread's active
- * task. If `task` is non-NULL, record a taskwait-leave event for the given task, or for
- * the current phase or implicit global phase otherwise. The return value is the handle of
- * the resumed task, or NULL if `task` is NULL.
- *
- * ## Usage
- *
- * - This is a freestanding operation which indicates that the encountering
- *   task may not proceed until all prior child or descendant tasks are
- * complete.
- * - The `mode` argument indicates whether this constraint applies to immediate
- *   children only or to all descendant tasks.
- *
- *
- * ## Semantics
- *
- * Creates a record in the trace that the encountering task met a
- * synchronisation constraint which applies its child or descendant tasks which
- * were previously created.
- *
- * @param task Ignored when endpoint is `otter_endpoint_enter`. When endpoint is
- * `otter_endpoint_leave`, indicates that the given task has no outstanding synchronisation
- * constraints and may be resumed.
  * @param mode Indicates whether this barrier synchronises immediate children of
- * the encountering task (`otter_sync_children`) or all descendants of the
- * encountering task (`otter_sync_descendants`).
- * @param file: The file where the task encountered the synchronisation point.
- * @param func: The function where the task encountered the synchronisation
+ * the encountering task (`otter_sync_children`), all descendants
+ * (`otter_sync_descendants`), or yields without a synchronisation constraint
+ * (`otter_sync_yield`).
+ * @param file The file where the task encountered the synchronisation point.
+ * @param func The function where the task encountered the synchronisation
  * point.
- * @param line: The line where the task encountered the synchronisation point.
+ * @param line The line where the task encountered the synchronisation point.
  *
- * @returns The handle of the suspended or resumed task, according to `endpoint`.
- *
- * otter_task_context *otterSynchroniseTasks(otter_task_context *task, otter_task_sync_t mode, otter_endpoint_t
- * endpoint, const char *file, const char *func, int line);
+ * @returns The handle of the suspended task, or NULL if no task was active.
  */
-
 otter_task_context *otterSuspendActiveTask(otter_task_sync_t mode, const char *file, const char *func, int line);
 
+/**
+ * @brief Resume a previously suspended task after a synchronisation point (or
+ * yield).
+ *
+ * Records a task-sync leave event for `task` (falling back to the current phase
+ * task or implicit root task when `task` is NULL) and restores `task` as the
+ * thread's active task unless it is the phase or root task.
+ *
+ * @param task The handle of the suspended task to resume, or NULL.
+ * @param mode The synchronisation mode matching the corresponding
+ * `otterSuspendActiveTask()` call.
+ * @param file The file where the task resumed.
+ * @param func The function where the task resumed.
+ * @param line The line where the task resumed.
+ *
+ * @returns The handle of the resumed task, or NULL if the phase/root task was
+ * resumed.
+ */
 otter_task_context *otterResumeSuspendedTask(otter_task_context *task, otter_task_sync_t mode, const char *file,
                                              const char *func, int line);
 

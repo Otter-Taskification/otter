@@ -13,3 +13,5 @@
 CMakeUserPresets.json
 
 !/build-all.sh
+/.cache
+/.clangd

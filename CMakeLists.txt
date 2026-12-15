@@ -113,3 +113,12 @@ install(FILES
     ${PROJECT_BINARY_DIR}/src/modulefiles/otter
     DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/modulefiles/otter
 )
+
+if(CMAKE_EXPORT_COMPILE_COMMANDS)
+    file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/.cache/latest")
+    file(CREATE_LINK
+        "${CMAKE_BINARY_DIR}/compile_commands.json"
+        "${CMAKE_SOURCE_DIR}/.cache/latest/compile_commands.json"
+        SYMBOLIC
+    )
+endif()

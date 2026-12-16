@@ -18,7 +18,6 @@
 
 #include "public/debug.h"
 #include "public/otter-common.h"
-#include "public/otter-trace/trace-ompt.h"
 #include "public/otter-version.h"
 
 #include "trace-archive-impl.h"

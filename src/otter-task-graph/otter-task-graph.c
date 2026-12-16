@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <pthread.h>
 
 #include "public/config.h"
 #include "public/threads.h"
@@ -451,12 +452,7 @@ static void i_otterSynchroniseTasksRecordEvent(otter_task_context *task, otter_t
     assert(task != NULL);
     otter_src_location_t src = {.file = file, .func = func, .line = line};
     otter_src_ref_t src_ref = get_source_location_ref(g_otter_state.trace_state, src);
-    trace_sync_region_attr_t sync_attr;
-    sync_attr.type = otter_sync_region_taskwait;
-    sync_attr.sync_descendant_tasks = mode == otter_sync_descendants ? true : false;
-    sync_attr.encountering_task_id = task_context_get_id(task);
-    sync_attr.mode = to_trace_sync_mode(mode);
-    trace_graph_synchronise_tasks(get_thread_context()->location, sync_attr.encountering_task_id, sync_attr, endpoint,
+    trace_graph_synchronise_tasks(get_thread_context()->location, task_context_get_id(task), to_trace_sync_mode(mode), endpoint,
                                   src_ref);
 }
 

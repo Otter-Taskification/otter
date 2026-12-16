@@ -390,18 +390,12 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskEndEventContainsRequiredAttributes
 TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseTasksEventContainsRequiredAttributes) {
     auto write_event = [](trace_location_def_t *location, trace_state_t *state) {
         unique_id_t encountering_task_id = 42;
-        trace_sync_region_attr_t sync_attr = {
-            .type = otter_sync_region_taskwait,
-            .sync_descendant_tasks = true,
-            .encountering_task_id = encountering_task_id,
-            .mode = trace_sync_children
-        };
         otter_src_ref_t sync_ref = get_source_location_ref(state, (otter_src_location_t){
             .file = "sample.c",
             .func = "sample_func",
             .line = 80
         });
-        trace_graph_synchronise_tasks(location, encountering_task_id, sync_attr, trace_endpoint_enter, sync_ref);
+        trace_graph_synchronise_tasks(location, encountering_task_id, trace_sync_children, trace_endpoint_enter, sync_ref);
     };
 
     auto register_callbacks = [](OTF2_GlobalEvtReaderCallbacks *cbs) {
@@ -455,18 +449,12 @@ TEST_F(TraceTaskGraphEventAttributesTest, TaskCreateTranslatesUndefinedTaskIdToO
 TEST_F(TraceTaskGraphEventAttributesTest, TaskSynchroniseYieldAndLeaveEndpointRecorded) {
     auto write_event = [](trace_location_def_t *location, trace_state_t *state) {
         unique_id_t encountering_task_id = 7;
-        trace_sync_region_attr_t sync_attr = {
-            .type = otter_sync_region_taskwait,
-            .sync_descendant_tasks = false,
-            .encountering_task_id = encountering_task_id,
-            .mode = trace_sync_yield
-        };
         otter_src_ref_t sync_ref = get_source_location_ref(state, (otter_src_location_t){
             .file = "sample.c",
             .func = "sample_func",
             .line = 85
         });
-        trace_graph_synchronise_tasks(location, encountering_task_id, sync_attr, trace_endpoint_leave, sync_ref);
+        trace_graph_synchronise_tasks(location, encountering_task_id, trace_sync_yield, trace_endpoint_leave, sync_ref);
     };
 
     auto register_callbacks = [](OTF2_GlobalEvtReaderCallbacks *cbs) {

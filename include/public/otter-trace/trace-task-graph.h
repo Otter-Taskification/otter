@@ -17,7 +17,6 @@
 
 #include "public/otter-common.h"
 #include "public/otter-trace/trace-location.h"
-#include "public/otter-trace/trace-region-attr.h"
 #include "public/otter-trace/trace-types.h"
 
 void trace_graph_event_task_create(trace_location_def_t *location,
@@ -36,7 +35,7 @@ void trace_graph_event_task_end(trace_location_def_t *location,
 
 void trace_graph_synchronise_tasks(trace_location_def_t *location,
                                    unique_id_t encountering_task_id,
-                                   trace_sync_region_attr_t sync_attr,
+                                   trace_task_sync_t mode,
                                    trace_endpoint_t endpoint,
                                    otter_src_ref_t src_ref);
 

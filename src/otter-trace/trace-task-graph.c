@@ -29,7 +29,6 @@
 #include "trace-location-impl.h"
 #include "trace-state.h"
 #include "trace-timestamp.h"
-#include "trace-types-as-labels.h"
 #include "trace-unique-refs.h"
 
 #define BACKTRACE_DEPTH 10
@@ -257,7 +256,7 @@ void trace_graph_event_task_end(trace_location_def_t *location,
  */
 void trace_graph_synchronise_tasks(trace_location_def_t *location,
                                    unique_id_t encountering_task_id,
-                                   trace_sync_region_attr_t sync_attr,
+                                   trace_task_sync_t mode,
                                    trace_endpoint_t endpoint,
                                    otter_src_ref_t src_ref) {
   LOG_DEBUG("record task-graph event: synchronise");
@@ -273,8 +272,7 @@ void trace_graph_synchronise_tasks(trace_location_def_t *location,
   CHECK_OTF2_ERROR_CODE(err);
 
   err = OTF2_AttributeList_AddStringRef(
-      attr, attr_region_type,
-      attr_label_ref[sync_type_as_label(sync_attr.type)]);
+      attr, attr_region_type, attr_label_ref[attr_region_type_taskwait]);
   CHECK_OTF2_ERROR_CODE(err);
 
   OTF2_StringRef event_type, endpoint_str;
@@ -300,10 +298,10 @@ void trace_graph_synchronise_tasks(trace_location_def_t *location,
   CHECK_OTF2_ERROR_CODE(err);
 
   err = OTF2_AttributeList_AddUint8(attr, attr_sync_descendant_tasks,
-                                    sync_attr.sync_descendant_tasks ? 1 : 0);
+                                    mode == trace_sync_descendants ? 1 : 0);
   CHECK_OTF2_ERROR_CODE(err);
 
-  err = OTF2_AttributeList_AddInt32(attr, attr_sync_mode, sync_attr.mode);
+  err = OTF2_AttributeList_AddInt32(attr, attr_sync_mode, mode);
   CHECK_OTF2_ERROR_CODE(err);
 
   err = OTF2_AttributeList_AddStringRef(attr, attr_source_file, src_ref.file);

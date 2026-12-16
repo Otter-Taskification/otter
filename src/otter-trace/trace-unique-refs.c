@@ -13,10 +13,6 @@ static uint32_t get_unique_uint32_ref(trace_state_t *state, trace_ref_type_t ref
   return __sync_fetch_and_add(&state->ref_generators.uint32_refs[ref_type], 1);
 }
 
-OTF2_RegionRef get_unique_rgn_ref(trace_state_t *state) {
-  return (OTF2_RegionRef)get_unique_uint32_ref(state, trace_region);
-}
-
 OTF2_StringRef get_unique_str_ref(trace_state_t *state) {
   return (OTF2_StringRef)get_unique_uint32_ref(state, trace_string);
 }
@@ -34,11 +30,4 @@ unique_id_t get_unique_thread_id(trace_state_t *state) {
     return 0;
   }
   return (unique_id_t)get_unique_uint64_ref(state, trace_thread_id);
-}
-
-unique_id_t get_unique_task_id(trace_state_t *state) {
-  if (state == NULL) {
-    return 0;
-  }
-  return (unique_id_t)get_unique_uint64_ref(state, trace_task_id);
 }

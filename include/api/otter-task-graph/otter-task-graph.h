@@ -14,10 +14,42 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #if !defined(OTTER_USE_PRIVATE_HEADER)
 #warning                                                                                                               \
     "It is not recommended to include this file directly. Please use otter/otter-task-graph-user.h, or pass -DOTTER_USE_PRIVATE_HEADER to ignore this warning"
+#endif
+
+#define OTTER_SOURCE_LOCATION() __FILE__, __func__, __LINE__
+
+typedef struct {
+    const char *file;
+    const char *func;
+    int line;
+} SourceLine;
+
+typedef struct {
+    SourceLine start;
+    SourceLine end;
+    uint32_t id;
+} Region;
+
+typedef struct {
+    Region *rgn;
+    SourceLine loc;
+} RegionEndTag;
+
+// User-facing macros
+#define CONCAT_(a, b) a ## b
+#define CONCAT(a, b) CONCAT_(a, b)
+#define REGION_TOKEN(tok) CONCAT(__rgn_, tok)
+
+// User-facing
+#if defined(__has_attribute) && __has_attribute(retain)
+#define SECTION_ATTR(sec, type) __attribute__((section(sec), used, retain, aligned(sizeof(type))))
+#else
+#define SECTION_ATTR(sec, type) __attribute__((section(sec), used, aligned(sizeof(type))))
 #endif
 
 /**

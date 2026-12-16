@@ -16,6 +16,7 @@
 #include <assert.h>
 #include <inttypes.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -41,6 +42,21 @@
 #include "task-manager.h"
 
 #define LABEL_BUFFER_MAX_CHARS 256
+
+// Internal - used to traverse section entries
+#define DEFINE_SECTION(type, sec) \
+    extern type *const __start_##sec[] __attribute__((weak, visibility("hidden"))); \
+    extern type *const __stop_##sec[]  __attribute__((weak, visibility("hidden")))
+
+// Internal - determine number of section entries
+#define SECTION_COUNT(sec) \
+    ((__start_##sec && __stop_##sec) \
+        ? (size_t)(((uintptr_t)__stop_##sec - (uintptr_t)__start_##sec) / sizeof(__start_##sec[0])) \
+        : 0u)
+
+// Internal - declare extern variables to pick up section entries
+DEFINE_SECTION(Region, otter_region_def_ptrs);
+DEFINE_SECTION(const RegionEndTag, otter_region_def_end_ptrs);
 
 typedef struct otter_thread_context_t {
     trace_location_def_t *location;
@@ -144,6 +160,39 @@ static void otter_register_task_label_va_list(otter_task_context *task, bool add
     task_context_set_label(task, task_label_ref);
 }
 
+// Region definitions declared in user-facing macros are stored in custom ELF sections and initialised by this constructor.
+// They are ready to be used by otterTraceInitialise.
+static void init_region_def_ptrs(void) {
+    size_t num_regions = SECTION_COUNT(otter_region_def_ptrs);
+    for (size_t i = 0; i < num_regions; ++i) {
+        __start_otter_region_def_ptrs[i]->id = (uint32_t)i;
+    }
+
+    size_t num_ends = SECTION_COUNT(otter_region_def_end_ptrs);
+    for (size_t i = 0; i < num_ends; ++i) {
+        const RegionEndTag *tag = __start_otter_region_def_end_ptrs[i];
+        tag->rgn->end = tag->loc;
+        LOG_DEBUG("initialised region definition %u", tag->rgn->id);
+    }
+}
+
+static void print_region(const Region *r) {
+    printf(
+        "Region %u:\n"
+        "  start: %s:%d (%s)\n"
+        "  end:   %s:%d (%s)\n",
+        r->id,
+        r->start.file ? r->start.file : "<unset>", r->start.line, r->start.func ? r->start.func : "<unset>",
+        r->end.file   ? r->end.file   : "<unset>", r->end.line,   r->end.func   ? r->end.func   : "<unset>"
+    );
+}
+
+static void for_each_region_def(void (*fn)(const Region *)) {
+    for (size_t i = 0; i < SECTION_COUNT(otter_region_def_ptrs); ++i) {
+        fn(__start_otter_region_def_ptrs[i]);
+    }
+}
+
 void otterTraceInitialise(const char *file, const char *func, int line) {
     // Initialise archive
 
@@ -171,6 +220,10 @@ void otterTraceInitialise(const char *file, const char *func, int line) {
     atomic_fetch_add_explicit(&g_session_generation, 1, memory_order_release);
     g_otter_state.trace_state = trace_initialise(&g_otter_state.opt);
     g_otter_state.task_manager = task_manager_create();
+
+    // Region definitions stored in custom ELF sections otter_region_def_ptrs and otter_region_def_end_ptrs
+    init_region_def_ptrs();
+    for_each_region_def(print_region);
 
     // Write the definition of a dummy location
     // trace_write_location_definition(...)? or simply via

@@ -4,6 +4,7 @@ include(GNUInstallDirs)
 add_library(otter-trace OBJECT
     trace-task-graph.c
     trace-location.c
+    trace-region.c
     trace-archive.c
     trace-initialise.c
     trace-unique-refs.c

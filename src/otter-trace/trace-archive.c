@@ -45,23 +45,6 @@ static OTF2_TimeStamp post_flush(void *userData, OTF2_FileType fileType,
   return get_timestamp() - (state != NULL ? state->ref_generators.timestamp_datum : 0);
 }
 
-bool trace_write_region_definition(trace_state_t *state) {
-    pthread_mutex_lock(&state->global_def_writer.lock);
-    // OTF2_GlobalDefWriter_WriteRegion(state->global_def_writer.instance,
-    //         OTF2_RegionRef self,
-    //         OTF2_StringRef name,
-    //         OTF2_StringRef canonicalName,
-    //         OTF2_StringRef description,
-    //         OTF2_RegionRole regionRole,
-    //         OTF2_Paradigm paradigm,
-    //         OTF2_RegionFlag regionFlags,
-    //         OTF2_StringRef sourceFile,
-    //         uint32_t beginLineNumber,
-    //         uint32_t endLineNumber);
-    pthread_mutex_unlock(&state->global_def_writer.lock);
-    return true;
-}
-
 bool trace_initialise_archive(trace_state_t *state,
                               const char *archive_path,
                               const char *archive_name,

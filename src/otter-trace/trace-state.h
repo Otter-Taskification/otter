@@ -24,6 +24,7 @@ typedef enum {
   trace_string,
   trace_location,
   trace_thread_id,
+  trace_region,
   trace_other,
   NUM_REF_TYPES // NOTE: must be last enum label
 } trace_ref_type_t;

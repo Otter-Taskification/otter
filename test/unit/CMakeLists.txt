@@ -131,6 +131,27 @@ target_link_libraries(
 gtest_discover_tests(trace_task_graph_test_event_attributes)
 
 add_executable(
+    trace_region_test
+    trace_region_test.cpp
+)
+target_include_directories(
+    trace_region_test
+    PRIVATE
+    "${PROJECT_SOURCE_DIR}/include"
+    "${PROJECT_BINARY_DIR}/include"
+    "${PROJECT_SOURCE_DIR}"
+)
+target_link_libraries(
+    trace_region_test
+    gtest_main
+    otter-trace
+    $<TARGET_OBJECTS:otter-dtype>
+    OTF2::otf2
+    pthread
+)
+gtest_discover_tests(trace_region_test)
+
+add_executable(
     otter_task_graph_e2e_test
     otter_task_graph_e2e_test.cpp
 )

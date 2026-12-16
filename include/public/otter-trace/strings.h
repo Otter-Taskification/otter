@@ -3,7 +3,8 @@
 
 /**
  * @brief Register a string with otter-trace and return its reference handle.
- * Identical strings will have the same reference.
+ * Identical strings will have the same reference. Returns
+ * OTTER_STRING_UNDEFINED (0, OTF2's empty string) for NULL or "".
  *
  * @param state The active trace_state_t instance.
  * @param string The null-terminated string to register.

@@ -25,6 +25,10 @@ OTF2_LocationRef get_unique_loc_ref(trace_state_t *state) {
   return (OTF2_LocationRef)get_unique_uint64_ref(state, trace_location);
 }
 
+OTF2_RegionRef get_unique_region_ref(trace_state_t *state) {
+  return (OTF2_RegionRef)get_unique_uint32_ref(state, trace_region);
+}
+
 unique_id_t get_unique_thread_id(trace_state_t *state) {
   if (state == NULL) {
     return 0;

@@ -23,33 +23,29 @@
 
 #define OTTER_SOURCE_LOCATION() __FILE__, __func__, __LINE__
 
+#define OTTER_REGION_ID_UNDEFINED UINT32_MAX
+
 typedef struct {
     const char *file;
     const char *func;
-    int line;
-} SourceLine;
-
-typedef struct {
-    SourceLine start;
-    SourceLine end;
+    uint32_t start_line;
+    uint32_t end_line;
     uint32_t id;
-} Region;
+} otter_region_def_t;
 
 typedef struct {
-    Region *rgn;
-    SourceLine loc;
-} RegionEndTag;
+    otter_region_def_t *rgn;
+    uint32_t end_line;
+} otter_region_tag_t;
 
-// User-facing macros
-#define CONCAT_(a, b) a ## b
-#define CONCAT(a, b) CONCAT_(a, b)
-#define REGION_TOKEN(tok) CONCAT(__rgn_, tok)
-
-// User-facing
-#if defined(__has_attribute) && __has_attribute(retain)
-#define SECTION_ATTR(sec, type) __attribute__((section(sec), used, retain, aligned(sizeof(type))))
+#if defined(__has_attribute)
+#if __has_attribute(retain)
+#define OTTER_SECTION_ATTR(sec, type) __attribute__((section(sec), used, retain, aligned(sizeof(type))))
 #else
-#define SECTION_ATTR(sec, type) __attribute__((section(sec), used, aligned(sizeof(type))))
+#define OTTER_SECTION_ATTR(sec, type) __attribute__((section(sec), used, aligned(sizeof(type))))
+#endif
+#else
+#define OTTER_SECTION_ATTR(sec, type) __attribute__((section(sec), used, aligned(sizeof(type))))
 #endif
 
 /**

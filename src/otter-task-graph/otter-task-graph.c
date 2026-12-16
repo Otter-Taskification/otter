@@ -35,6 +35,7 @@
 #include "public/otter-trace/strings.h"
 #include "public/otter-trace/trace-initialise.h"
 #include "public/otter-trace/trace-location.h"
+#include "public/otter-trace/trace-region.h"
 #include "public/otter-trace/trace-task-graph.h"
 #include "public/otter-version.h"
 #include "public/types/queue.h"
@@ -55,8 +56,7 @@
         : 0u)
 
 // Internal - declare extern variables to pick up section entries
-DEFINE_SECTION(Region, otter_region_def_ptrs);
-DEFINE_SECTION(const RegionEndTag, otter_region_def_end_ptrs);
+DEFINE_SECTION(const otter_region_tag_t, otter_region_def_tags);
 
 typedef struct otter_thread_context_t {
     trace_location_def_t *location;
@@ -160,36 +160,40 @@ static void otter_register_task_label_va_list(otter_task_context *task, bool add
     task_context_set_label(task, task_label_ref);
 }
 
-// Region definitions declared in user-facing macros are stored in custom ELF sections and initialised by this constructor.
-// They are ready to be used by otterTraceInitialise.
-static void init_region_def_ptrs(void) {
-    size_t num_regions = SECTION_COUNT(otter_region_def_ptrs);
-    for (size_t i = 0; i < num_regions; ++i) {
-        __start_otter_region_def_ptrs[i]->id = (uint32_t)i;
-    }
-
-    size_t num_ends = SECTION_COUNT(otter_region_def_end_ptrs);
-    for (size_t i = 0; i < num_ends; ++i) {
-        const RegionEndTag *tag = __start_otter_region_def_end_ptrs[i];
-        tag->rgn->end = tag->loc;
-        LOG_DEBUG("initialised region definition %u", tag->rgn->id);
+// Populate static Region Definitions registered in the custom ELF section
+// otter_region_def_tags during trace initialisation.
+static void init_region_defs(void) {
+    size_t num_tags = SECTION_COUNT(otter_region_def_tags);
+    for (size_t i = 0; i < num_tags; ++i) {
+        const otter_region_tag_t *tag = __start_otter_region_def_tags[i];
+        otter_region_def_t *rgn = tag->rgn;
+        rgn->end_line = tag->end_line;
+        rgn->id = trace_get_unique_region_ref(g_otter_state.trace_state);
+        LOG_DEBUG("initialised region definition %" PRIu32, rgn->id);
     }
 }
 
-static void print_region(const Region *r) {
-    printf(
-        "Region %u:\n"
-        "  start: %s:%d (%s)\n"
-        "  end:   %s:%d (%s)\n",
-        r->id,
-        r->start.file ? r->start.file : "<unset>", r->start.line, r->start.func ? r->start.func : "<unset>",
-        r->end.file   ? r->end.file   : "<unset>", r->end.line,   r->end.func   ? r->end.func   : "<unset>"
-    );
-}
-
-static void for_each_region_def(void (*fn)(const Region *)) {
-    for (size_t i = 0; i < SECTION_COUNT(otter_region_def_ptrs); ++i) {
-        fn(__start_otter_region_def_ptrs[i]);
+static void finalise_region_defs(void) {
+    size_t num_tags = SECTION_COUNT(otter_region_def_tags);
+    for (size_t i = 0; i < num_tags; ++i) {
+        const otter_region_tag_t *tag = __start_otter_region_def_tags[i];
+        otter_region_def_t *rgn = tag->rgn;
+        otter_string_ref_t name_ref = get_string_ref(g_otter_state.trace_state, rgn->func);
+        otter_string_ref_t desc_ref = get_string_ref(g_otter_state.trace_state, "application code");
+        otter_string_ref_t file_ref = get_string_ref(g_otter_state.trace_state, rgn->file);
+        trace_region_def_t def = {
+            .ref = rgn->id,
+            .name = name_ref,
+            .canonical_name = name_ref,
+            .description = desc_ref,
+            .source_file = file_ref,
+            .start_line = rgn->start_line,
+            .end_line = rgn->end_line,
+        };
+        if (!trace_write_region_definition(g_otter_state.trace_state, &def)) {
+            LOG_ERROR("failed to write region definition %" PRIu32, rgn->id);
+        }
+        rgn->id = OTTER_REGION_ID_UNDEFINED;
     }
 }
 
@@ -221,9 +225,8 @@ void otterTraceInitialise(const char *file, const char *func, int line) {
     g_otter_state.trace_state = trace_initialise(&g_otter_state.opt);
     g_otter_state.task_manager = task_manager_create();
 
-    // Region definitions stored in custom ELF sections otter_region_def_ptrs and otter_region_def_end_ptrs
-    init_region_def_ptrs();
-    for_each_region_def(print_region);
+    // Region definitions stored in custom ELF section otter_region_def_tags
+    init_region_defs();
 
     // Write the definition of a dummy location
     // trace_write_location_definition(...)? or simply via
@@ -283,6 +286,8 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
     thread_context_generation = 0;
 
     trace_task_graph_finalise();
+
+    finalise_region_defs();
 
     char trace_folder[PATH_MAX] = {0};
     realpath(g_otter_state.opt.tracepath, &trace_folder[0]);

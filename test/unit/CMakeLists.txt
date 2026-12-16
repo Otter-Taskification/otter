@@ -170,3 +170,23 @@ target_link_libraries(
     pthread
 )
 gtest_discover_tests(otter_task_graph_e2e_test)
+
+add_executable(
+    otter_region_e2e_test
+    otter_region_e2e_test.cpp
+)
+target_include_directories(
+    otter_region_e2e_test
+    PRIVATE
+    "${PROJECT_SOURCE_DIR}/include"
+    "${PROJECT_BINARY_DIR}/include"
+    "${PROJECT_SOURCE_DIR}"
+)
+target_link_libraries(
+    otter_region_e2e_test
+    gtest_main
+    otter-task-graph
+    OTF2::otf2
+    pthread
+)
+gtest_discover_tests(otter_region_e2e_test)

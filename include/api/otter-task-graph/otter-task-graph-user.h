@@ -35,8 +35,6 @@
 #endif
 #define OTTER_IMPL_PASS_ARGS(...) OTTER_IMPL_PASS_ARGS_I(__VA_ARGS__)
 
-#define OTTER_SOURCE_LOCATION() __FILE__, __func__, __LINE__
-
 // @endcond
 
 /**

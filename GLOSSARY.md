@@ -23,3 +23,11 @@ _Avoid_: Thread data, worker state
 **Trace Location**:
 A trace-level event stream representing a single execution thread's recorded events and OS thread metadata within a trace archive.
 _Avoid_: Thread location, event stream
+
+**Region**:
+A continuous span of annotated application code, such as a task, loop body, or function body.
+_Avoid_: Code block, code span
+
+**Region Definition**:
+The metadata describing and uniquely identifying a region within a trace, including its name, description, and source boundaries.
+_Avoid_: Region descriptor, region metadata

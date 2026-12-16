@@ -3,21 +3,23 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <map>
 #include <string>
 #include <unistd.h>
-#include <vector>
 
 #include <otf2/otf2.h>
 
 #include "api/otter-task-graph/otter-task-graph-user.h"
+#include "otf2_region_test_helpers.hpp"
 
 extern "C" {
 #include "public/otter-environment-variables.h"
 }
 
 namespace {
+
+using otter_test::GlobalDefsRecord;
+using otter_test::Otf2RegionRecord;
+using otter_test::read_global_defs;
 
 // Static Region Definitions registered via the single custom ELF section
 // otter_region_def_tags using C++11-valid aggregate initialisers.
@@ -82,82 +84,6 @@ private:
     std::string temp_dir_;
     std::string anchor_path_;
 };
-
-struct Otf2RegionRecord {
-    OTF2_RegionRef self;
-    OTF2_StringRef name;
-    OTF2_StringRef canonical_name;
-    OTF2_StringRef description;
-    OTF2_RegionRole role;
-    OTF2_Paradigm paradigm;
-    OTF2_RegionFlag flags;
-    OTF2_StringRef source_file;
-    uint32_t begin_line;
-    uint32_t end_line;
-};
-
-struct GlobalDefsRecord {
-    std::map<OTF2_StringRef, std::string> strings;
-    std::vector<Otf2RegionRecord> regions;
-};
-
-OTF2_CallbackCode on_global_def_string(void *userData,
-                                       OTF2_StringRef self,
-                                       const char *str) {
-    auto *defs = static_cast<GlobalDefsRecord *>(userData);
-    defs->strings[self] = str;
-    return OTF2_CALLBACK_SUCCESS;
-}
-
-OTF2_CallbackCode on_global_def_region(void *userData,
-                                       OTF2_RegionRef self,
-                                       OTF2_StringRef name,
-                                       OTF2_StringRef canonicalName,
-                                       OTF2_StringRef description,
-                                       OTF2_RegionRole regionRole,
-                                       OTF2_Paradigm paradigm,
-                                       OTF2_RegionFlag regionFlags,
-                                       OTF2_StringRef sourceFile,
-                                       uint32_t beginLineNumber,
-                                       uint32_t endLineNumber) {
-    auto *defs = static_cast<GlobalDefsRecord *>(userData);
-    Otf2RegionRecord rec = {
-        self,
-        name,
-        canonicalName,
-        description,
-        regionRole,
-        paradigm,
-        regionFlags,
-        sourceFile,
-        beginLineNumber,
-        endLineNumber
-    };
-    defs->regions.push_back(rec);
-    return OTF2_CALLBACK_SUCCESS;
-}
-
-GlobalDefsRecord read_global_defs(const std::string &anchor_path) {
-    GlobalDefsRecord defs;
-    OTF2_Reader *reader = OTF2_Reader_Open(anchor_path.c_str());
-    EXPECT_NE(reader, nullptr) << "Failed to open anchor: " << anchor_path;
-    if (reader == nullptr) {
-        return defs;
-    }
-
-    OTF2_Reader_SetSerialCollectiveCallbacks(reader);
-    OTF2_GlobalDefReader *gdr = OTF2_Reader_GetGlobalDefReader(reader);
-    OTF2_GlobalDefReaderCallbacks *cbs = OTF2_GlobalDefReaderCallbacks_New();
-    OTF2_GlobalDefReaderCallbacks_SetStringCallback(cbs, &on_global_def_string);
-    OTF2_GlobalDefReaderCallbacks_SetRegionCallback(cbs, &on_global_def_region);
-    OTF2_Reader_RegisterGlobalDefCallbacks(reader, gdr, cbs, &defs);
-    OTF2_GlobalDefReaderCallbacks_Delete(cbs);
-
-    uint64_t defs_read = 0;
-    EXPECT_EQ(OTF2_Reader_ReadAllGlobalDefinitions(reader, gdr, &defs_read), OTF2_SUCCESS);
-    EXPECT_EQ(OTF2_Reader_Close(reader), OTF2_SUCCESS);
-    return defs;
-}
 
 void verify_region_record(const GlobalDefsRecord &defs,
                           const Otf2RegionRecord &rec,

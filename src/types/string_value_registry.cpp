@@ -7,26 +7,15 @@ struct string_registry {
   using mapping = std::unordered_map<std::string, uint32_t>;
   using mapped_type = mapping::mapped_type;
   mapping label_map;
-  labeller_fn *get_label;
   labeller_context_fn *get_label_context;
   void *context;
   const mapped_type default_label{};
 };
 
-string_registry *string_registry_make(labeller_fn *labeller) {
+string_registry *string_registry_make(labeller_context_fn *labeller,
+                                      void *context) {
   assert(labeller != nullptr);
   string_registry *registry = new string_registry{};
-  registry->get_label = labeller;
-  registry->get_label_context = nullptr;
-  registry->context = nullptr;
-  return registry;
-}
-
-string_registry *string_registry_make_with_context(labeller_context_fn *labeller,
-                                                  void *context) {
-  assert(labeller != nullptr);
-  string_registry *registry = new string_registry{};
-  registry->get_label = nullptr;
   registry->get_label_context = labeller;
   registry->context = context;
   return registry;
@@ -49,11 +38,7 @@ uint32_t string_registry_insert(string_registry *registry, const char *str) {
   assert(registry != NULL);
   auto label = registry->label_map[str];
   if (label == registry->default_label) {
-    if (registry->get_label_context != nullptr) {
-      label = registry->get_label_context(registry->context);
-    } else {
-      label = registry->get_label();
-    }
+    label = registry->get_label_context(registry->context);
     registry->label_map[str] = label;
   }
   return label;

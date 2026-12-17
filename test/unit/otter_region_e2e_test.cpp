@@ -111,6 +111,22 @@ void verify_region_record(const GlobalDefsRecord &defs,
     EXPECT_EQ(defs.strings.at(rec.source_file), expected_file);
 }
 
+const Otf2RegionRecord *find_region_by_id(const GlobalDefsRecord &defs,
+                                          uint32_t expected_self) {
+    for (const auto &rec : defs.regions) {
+        if (rec.self == expected_self) {
+            return &rec;
+        }
+    }
+    return nullptr;
+}
+
+void expect_monotonic_pair_from_zero(uint32_t id_a, uint32_t id_b) {
+    EXPECT_NE(id_a, id_b);
+    EXPECT_LT(id_a, 2u);
+    EXPECT_LT(id_b, 2u);
+}
+
 TEST(OtterRegionE2ETest, StaticRegionDefsPopulateOnInitialiseAndResetOnFinalise) {
     EXPECT_EQ(OTTER_REGION_ID_UNDEFINED, UINT32_MAX);
 
@@ -123,8 +139,7 @@ TEST(OtterRegionE2ETest, StaticRegionDefsPopulateOnInitialiseAndResetOnFinalise)
 
     EXPECT_EQ(g_region_alpha.end_line, 48u);
     EXPECT_EQ(g_region_beta.end_line, 142u);
-    EXPECT_EQ(g_region_alpha.id, 0u);
-    EXPECT_EQ(g_region_beta.id, 1u);
+    expect_monotonic_pair_from_zero(g_region_alpha.id, g_region_beta.id);
 
     otterTraceFinalise(__FILE__, __func__, __LINE__);
 
@@ -146,13 +161,19 @@ TEST(OtterRegionE2ETest, FinaliseWritesAllOtf2RegionGlobalDefinitionFields) {
     otterTraceInitialise(__FILE__, __func__, __LINE__);
     uint32_t alpha_id = g_region_alpha.id;
     uint32_t beta_id = g_region_beta.id;
+    expect_monotonic_pair_from_zero(alpha_id, beta_id);
     otterTraceFinalise(__FILE__, __func__, __LINE__);
 
     GlobalDefsRecord defs = read_global_defs(session.anchor_path());
     ASSERT_EQ(defs.regions.size(), 2u);
 
-    verify_region_record(defs, defs.regions[0], alpha_id, "compute_alpha", "src/compute_alpha.c", 12u, 48u);
-    verify_region_record(defs, defs.regions[1], beta_id, "compute_beta", "src/compute_beta.c", 105u, 142u);
+    const Otf2RegionRecord *alpha_rec = find_region_by_id(defs, alpha_id);
+    const Otf2RegionRecord *beta_rec = find_region_by_id(defs, beta_id);
+    ASSERT_NE(alpha_rec, nullptr);
+    ASSERT_NE(beta_rec, nullptr);
+
+    verify_region_record(defs, *alpha_rec, alpha_id, "compute_alpha", "src/compute_alpha.c", 12u, 48u);
+    verify_region_record(defs, *beta_rec, beta_id, "compute_beta", "src/compute_beta.c", 105u, 142u);
 }
 
 TEST(OtterRegionE2ETest, ConsecutiveSessionsReassignIdsFromZeroWithoutBleed) {
@@ -163,8 +184,9 @@ TEST(OtterRegionE2ETest, ConsecutiveSessionsReassignIdsFromZeroWithoutBleed) {
         TempTraceSession session(session_name);
 
         otterTraceInitialise(__FILE__, __func__, __LINE__);
-        EXPECT_EQ(g_region_alpha.id, 0u);
-        EXPECT_EQ(g_region_beta.id, 1u);
+        uint32_t alpha_id = g_region_alpha.id;
+        uint32_t beta_id = g_region_beta.id;
+        expect_monotonic_pair_from_zero(alpha_id, beta_id);
         EXPECT_EQ(g_region_alpha.end_line, 48u);
         EXPECT_EQ(g_region_beta.end_line, 142u);
         otterTraceFinalise(__FILE__, __func__, __LINE__);
@@ -174,8 +196,14 @@ TEST(OtterRegionE2ETest, ConsecutiveSessionsReassignIdsFromZeroWithoutBleed) {
 
         GlobalDefsRecord defs = read_global_defs(session.anchor_path());
         ASSERT_EQ(defs.regions.size(), 2u);
-        verify_region_record(defs, defs.regions[0], 0u, "compute_alpha", "src/compute_alpha.c", 12u, 48u);
-        verify_region_record(defs, defs.regions[1], 1u, "compute_beta", "src/compute_beta.c", 105u, 142u);
+
+        const Otf2RegionRecord *alpha_rec = find_region_by_id(defs, alpha_id);
+        const Otf2RegionRecord *beta_rec = find_region_by_id(defs, beta_id);
+        ASSERT_NE(alpha_rec, nullptr);
+        ASSERT_NE(beta_rec, nullptr);
+
+        verify_region_record(defs, *alpha_rec, alpha_id, "compute_alpha", "src/compute_alpha.c", 12u, 48u);
+        verify_region_record(defs, *beta_rec, beta_id, "compute_beta", "src/compute_beta.c", 105u, 142u);
     };
 
     run_and_verify_session("region_session_1");

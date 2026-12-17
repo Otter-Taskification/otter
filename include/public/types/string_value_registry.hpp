@@ -6,12 +6,10 @@ typedef struct string_registry string_registry;
 extern "C" {
 #endif
 
-typedef uint32_t(labeller_fn)(void);
 typedef uint32_t(labeller_context_fn)(void *);
 typedef void(string_registry_callback)(const char *, uint32_t, void *);
 
-string_registry *string_registry_make(labeller_fn *);
-string_registry *string_registry_make_with_context(labeller_context_fn *, void *context);
+string_registry *string_registry_make(labeller_context_fn *, void *context);
 void string_registry_apply(string_registry *, string_registry_callback *,
                            void *);
 void string_registry_delete(string_registry *);

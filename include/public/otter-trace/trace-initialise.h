@@ -23,6 +23,11 @@
 trace_state_t *trace_initialise(otter_opt_t *opt);
 
 /**
+ * @brief Write all string regions to the trace.
+ */
+void trace_write_string_refs(trace_state_t *state);
+
+/**
  * @brief Finalise the provided otter-trace state and free it.
  */
 bool trace_finalise(trace_state_t *state);

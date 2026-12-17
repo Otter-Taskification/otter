@@ -173,30 +173,6 @@ static void init_region_defs(void) {
     }
 }
 
-static void finalise_region_defs(void) {
-    size_t num_tags = SECTION_COUNT(otter_region_def_tags);
-    for (size_t i = 0; i < num_tags; ++i) {
-        const otter_region_tag_t *tag = __start_otter_region_def_tags[i];
-        otter_region_def_t *rgn = tag->rgn;
-        otter_string_ref_t name_ref = get_string_ref(g_otter_state.trace_state, rgn->func);
-        otter_string_ref_t desc_ref = get_string_ref(g_otter_state.trace_state, "application code");
-        otter_string_ref_t file_ref = get_string_ref(g_otter_state.trace_state, rgn->file);
-        trace_region_def_t def = {
-            .ref = rgn->id,
-            .name = name_ref,
-            .canonical_name = name_ref,
-            .description = desc_ref,
-            .source_file = file_ref,
-            .start_line = rgn->start_line,
-            .end_line = rgn->end_line,
-        };
-        if (!trace_write_region_definition(g_otter_state.trace_state, &def)) {
-            LOG_ERROR("failed to write region definition %" PRIu32, rgn->id);
-        }
-        rgn->id = OTTER_REGION_ID_UNDEFINED;
-    }
-}
-
 void otterTraceInitialise(const char *file, const char *func, int line) {
     // Initialise archive
 
@@ -287,7 +263,40 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
 
     trace_task_graph_finalise();
 
-    finalise_region_defs();
+    size_t num_regions = SECTION_COUNT(otter_region_def_tags);
+    trace_region_def_t *region_defs = calloc(num_regions, sizeof(trace_region_def_t));
+    assert(region_defs != NULL);
+
+    // Must register all strings separately as the string definitions need to be written to the trace
+    // before the region definitions which refer to them.
+    for (size_t i = 0; i < num_regions; ++i) {
+        const otter_region_tag_t *tag = __start_otter_region_def_tags[i];
+        otter_region_def_t *rgn = tag->rgn;
+        otter_string_ref_t name_ref = get_string_ref(g_otter_state.trace_state, rgn->func);
+        otter_string_ref_t desc_ref = get_string_ref(g_otter_state.trace_state, "application code");
+        otter_string_ref_t file_ref = get_string_ref(g_otter_state.trace_state, rgn->file);
+        region_defs[i] = (trace_region_def_t) {
+            .ref = rgn->id,
+            .name = name_ref,
+            .canonical_name = name_ref,
+            .description = desc_ref,
+            .source_file = file_ref,
+            .start_line = rgn->start_line,
+            .end_line = rgn->end_line,
+        };
+        rgn->id = OTTER_REGION_ID_UNDEFINED;
+    }
+
+    // Write string refs without destroying registry
+    trace_write_string_refs(g_otter_state.trace_state);
+
+    // Must write all region definitions strictly *AFTER* their string definitions have been written
+    for (size_t i = 0; i < num_regions; ++i) {
+        if (!trace_write_region_definition(g_otter_state.trace_state, &region_defs[i])) {
+            LOG_ERROR("failed to write region definition %" PRIu32, region_defs[i].ref);
+        }
+    }
+    free(region_defs);
 
     char trace_folder[PATH_MAX] = {0};
     realpath(g_otter_state.opt.tracepath, &trace_folder[0]);

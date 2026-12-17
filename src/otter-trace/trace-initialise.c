@@ -86,7 +86,7 @@ trace_state_t *trace_initialise(otter_opt_t *opt) {
   }
 
   state->strings.instance =
-      string_registry_make_with_context(get_unique_str_ref_void, state);
+      string_registry_make(get_unique_str_ref_void, state);
 
   trace_copy_proc_maps(opt->tracepath, archive_name);
 
@@ -151,14 +151,17 @@ exit_error:
   return;
 }
 
+void trace_write_string_refs(trace_state_t *state) {
+  string_registry_apply(state->strings.instance, write_str_ref_cbk,
+                        state->global_def_writer.instance);
+}
+
 bool trace_finalise(trace_state_t *state) {
   if (state == NULL) {
     LOG_ERROR("trace_finalise called with NULL state");
     return false;
   }
   LOG_DEBUG("=== Finalising trace ===");
-  string_registry_apply(state->strings.instance, write_str_ref_cbk,
-                        state->global_def_writer.instance);
   string_registry_delete(state->strings.instance);
   bool result = trace_finalise_archive(state, state->archive.instance);
   pthread_mutex_destroy(&state->global_def_writer.lock);

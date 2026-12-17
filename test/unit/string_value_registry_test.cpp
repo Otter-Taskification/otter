@@ -1,17 +1,17 @@
 #include "public/types/string_value_registry.hpp"
-#include <functional>
 #include <gtest/gtest.h>
 #include <iostream>
 #include <string>
+#include <vector>
 
 static uint32_t registry_label;
 static int inserted;
 static int deleted;
 static bool called_with_nullptr;
 
-labeller_fn mock_labeller;
+labeller_context_fn mock_labeller;
+labeller_context_fn mock_context_labeller;
 string_registry_callback mock_deleter;
-string_registry_callback mock_deleter_cstr;
 string_registry_callback mock_deleter_cstr_increments_int_ptr;
 string_registry_callback mock_deleter_cstr_checks_called_with_nullptr;
 
@@ -24,14 +24,11 @@ public:
 protected:
   string_registry *r;
   string_registry *s;
-  string_registry *t;
 
   void SetUp() override {
-    labeller_fn *labeller = &mock_labeller;
-    string_registry_callback *callback = &mock_deleter;
-    r = string_registry_make(labeller);
+    labeller_context_fn *labeller = &mock_labeller;
+    r = string_registry_make(labeller, nullptr);
     s = nullptr;
-    t = nullptr;
     registry_label = 1;
     inserted = 0;
     deleted = 0;
@@ -49,10 +46,9 @@ protected:
     }
   }
 
-  virtual void TearDown() override {
+  void TearDown() override {
     SafeDelete(r, nullptr, nullptr);
     SafeDelete(s, nullptr, nullptr);
-    SafeDelete(t, nullptr, nullptr);
     registry_label = 1;
     inserted = 0;
     deleted = 0;
@@ -62,20 +58,28 @@ protected:
 
 } // namespace
 
-uint32_t mock_labeller() {
+uint32_t mock_labeller(void *context) {
+  (void)context;
   inserted++;
   return registry_label++;
 }
 
-void mock_deleter(const char *key, uint32_t value, void *data) { deleted++; }
+uint32_t mock_context_labeller(void *context) {
+  auto *next_label = static_cast<uint32_t *>(context);
+  inserted++;
+  return (*next_label)++;
+}
 
-void mock_deleter_cstr(const char *key, uint32_t label, void *data) {
-  std::cerr << "mock_deleter_cstr(" << key << ")" << std::endl;
+void mock_deleter(const char *key, uint32_t value, void *data) {
+  (void)key;
+  (void)value;
+  (void)data;
   deleted++;
 }
 
 void mock_deleter_cstr_increments_int_ptr(const char *key, uint32_t label,
                                           void *data) {
+  (void)label;
   auto value = static_cast<int *>(data);
   std::cerr << "mock_deleter_cstr(" << key << ")" << std::endl;
   deleted++;
@@ -84,27 +88,32 @@ void mock_deleter_cstr_increments_int_ptr(const char *key, uint32_t label,
 
 void mock_deleter_cstr_checks_called_with_nullptr(const char *key,
                                                   uint32_t label, void *data) {
+  (void)key;
+  (void)label;
   if (data == nullptr) {
     called_with_nullptr = true;
   }
 }
 
 using TestStringRegistryDeath = TestStringRegistry;
-using TestStringRegistry_C = TestStringRegistry;
 
 /*** TESTS ***/
 
 TEST_F(TestStringRegistry, IsNonNull) { ASSERT_NE(r, nullptr); }
 
-TEST_F(TestStringRegistry, AcceptsNullDeleter) {
-  s = string_registry_make(mock_labeller);
-  ASSERT_NE(s, nullptr);
+TEST_F(TestStringRegistry, ForwardsContextToLabeller) {
+  uint32_t next_label = 100;
+  s = string_registry_make(mock_context_labeller, &next_label);
+  ASSERT_EQ(string_registry_insert(s, "alpha"), 100u);
+  ASSERT_EQ(string_registry_insert(s, "beta"), 101u);
+  ASSERT_EQ(string_registry_insert(s, "alpha"), 100u);
+  ASSERT_EQ(next_label, 102u);
 }
 
 TEST_F(TestStringRegistry, KeyIsLabelled) {
   const char *key = "foo";
   TestStringRegistry::label_type label = string_registry_insert(r, key);
-  ASSERT_EQ(label, 1);
+  ASSERT_EQ(label, 1u);
 }
 
 TEST_F(TestStringRegistry, SameKeySameLabel) {
@@ -119,7 +128,7 @@ TEST_F(TestStringRegistry, DiffKeyDiffLabel) {
   const char *key2 = "bar";
   TestStringRegistry::label_type label1 = string_registry_insert(r, key1);
   TestStringRegistry::label_type label2 = string_registry_insert(r, key2);
-  ASSERT_NE(label1, label2);
+  ASSERT_EQ(label1 + 1, label2);
 }
 
 TEST_F(TestStringRegistry, InsertedEqDeleted) {
@@ -131,83 +140,47 @@ TEST_F(TestStringRegistry, InsertedEqDeleted) {
   TestStringRegistry::SafeDelete(r, mock_deleter, nullptr);
   ASSERT_EQ(deleted, 3);
 }
-TEST_F(TestStringRegistryDeath, DeathOnNullLabeller) {
-  ASSERT_DEATH({ s = string_registry_make(nullptr); }, ".*");
-}
 
-TEST_F(TestStringRegistry_C, KeyIsLabelled) {
-  t = string_registry_make(mock_labeller);
-  const char *key = "foo";
-  TestStringRegistry::label_type id = string_registry_insert(t, key);
-  ASSERT_EQ(id, 1);
-  TestStringRegistry::SafeDelete(t, nullptr, nullptr);
-}
-
-TEST_F(TestStringRegistry_C, SameKeySameLabel) {
-  t = string_registry_make(mock_labeller);
-  const char *key = "foo";
-  TestStringRegistry::label_type id1 = string_registry_insert(t, key);
-  TestStringRegistry::label_type id2 = string_registry_insert(t, key);
-  ASSERT_EQ(id1, id2);
-  TestStringRegistry::SafeDelete(t, nullptr, nullptr);
-}
-
-TEST_F(TestStringRegistry_C, DiffKeyDiffLabel) {
-  t = string_registry_make(mock_labeller);
-  const char *key1 = "foo";
-  const char *key2 = "bar";
-  TestStringRegistry::label_type id1 = string_registry_insert(t, key1);
-  TestStringRegistry::label_type id2 = string_registry_insert(t, key2);
-  ASSERT_EQ(id1 + 1, id2);
-  TestStringRegistry::SafeDelete(t, nullptr, nullptr);
-}
-
-TEST_F(TestStringRegistry_C, InsertedEqDeleted) {
-  t = string_registry_make(mock_labeller);
-  const char *keys[] = {"foo", "bar", "baz"};
-  for (auto &key : keys) {
-    string_registry_insert(t, key);
-  }
-  ASSERT_EQ(inserted, 3);
-  TestStringRegistry::SafeDelete(t, mock_deleter, nullptr);
-  ASSERT_EQ(deleted, 3);
-}
-
-TEST_F(TestStringRegistry_C, DeleterCalledWithNullData) {
-  t = string_registry_make(mock_labeller);
-  const char *key = "foo";
-  TestStringRegistry::label_type id = string_registry_insert(t, key);
+TEST_F(TestStringRegistry, DeleterCalledWithNullData) {
+  string_registry_insert(r, "foo");
   TestStringRegistry::SafeDelete(
-      t, mock_deleter_cstr_checks_called_with_nullptr, nullptr);
+      r, mock_deleter_cstr_checks_called_with_nullptr, nullptr);
   ASSERT_TRUE(called_with_nullptr);
 }
 
-TEST_F(TestStringRegistry_C, DeleterCalledWithData) {
+TEST_F(TestStringRegistry, DeleterCalledWithData) {
   int count = 0;
-  t = string_registry_make(mock_labeller);
   const char *keys[] = {"foo", "bar", "baz"};
   for (auto &key : keys) {
-    string_registry_insert(t, key);
+    string_registry_insert(r, key);
   }
-  TestStringRegistry::SafeDelete(t, mock_deleter_cstr_increments_int_ptr,
+  TestStringRegistry::SafeDelete(r, mock_deleter_cstr_increments_int_ptr,
                                  (void *)&count);
   ASSERT_EQ(count, 3);
 }
 
-TEST_F(TestStringRegistry_C, ArgOutlivesScope) {
-  auto print_values = [](const char *str, uint32_t label, void *data) -> void {
-    std::cerr << "(" << label << "," << str << ")" << std::endl;
+TEST_F(TestStringRegistry, ArgOutlivesScope) {
+  auto collect_values = [](const char *str, uint32_t label, void *data) -> void {
+    (void)label;
+    auto *seen = static_cast<std::vector<std::string> *>(data);
+    seen->emplace_back(str);
   };
-  t = string_registry_make(mock_labeller);
   {
-    const char *s1 = "foo";
-    const char *s2 = "bar";
-    const char *s3 = "baz";
-    string_registry_insert(t, s1);
-    string_registry_insert(t, s2);
-    string_registry_insert(t, s3);
+    std::string s1 = "foo";
+    std::string s2 = "bar";
+    std::string s3 = "baz";
+    string_registry_insert(r, s1.c_str());
+    string_registry_insert(r, s2.c_str());
+    string_registry_insert(r, s3.c_str());
   }
-  TestStringRegistry::SafeDelete(t, print_values, nullptr);
+  std::vector<std::string> seen;
+  TestStringRegistry::SafeDelete(r, collect_values, &seen);
   ASSERT_EQ(inserted, 3);
-  ASSERT_EQ(deleted, 0);
+  ASSERT_EQ(seen.size(), 3u);
 }
+
+#if !defined(NDEBUG)
+TEST_F(TestStringRegistryDeath, DeathOnNullLabeller) {
+  ASSERT_DEATH({ s = string_registry_make(nullptr, nullptr); }, ".*");
+}
+#endif

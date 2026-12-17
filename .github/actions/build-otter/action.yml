@@ -18,6 +18,26 @@ inputs:
     description: "An optional script to source before compilation"
     required: false
     default: ""
+  build_type:
+    description: "CMake build type"
+    required: false
+    default: "Release"
+  extra_c_flags:
+    description: "Additional C compiler flags"
+    required: false
+    default: ""
+  extra_cxx_flags:
+    description: "Additional C++ compiler flags"
+    required: false
+    default: ""
+  with_unit_tests:
+    description: "Whether to build unit tests (ON/OFF)"
+    required: false
+    default: "OFF"
+  run_tests:
+    description: "Whether to execute ctest after building (true/false)"
+    required: false
+    default: "false"
 
 runs:
   using: "composite"
@@ -49,16 +69,21 @@ runs:
         CXX: ${{ inputs.cxx }}
         OTF2_ROOT: ${{ inputs.otf2_root }}/${{ inputs.otf2_version }}
         SOURCE: ${{ inputs.source }}
+        BUILD_TYPE: ${{ inputs.build_type }}
+        EXTRA_C_FLAGS: ${{ inputs.extra_c_flags }}
+        EXTRA_CXX_FLAGS: ${{ inputs.extra_cxx_flags }}
+        WITH_UNIT_TESTS: ${{ inputs.with_unit_tests }}
       run: |
         [ -n "$SOURCE" ] && source "$SOURCE"
         cmake --log-level=verbose \
           --debug-find-pkg=OTF2 \
           -DCMAKE_C_COMPILER="$CC" \
-          -DCMAKE_C_FLAGS="-std=c11 -Wall -Wextra" \
+          -DCMAKE_C_FLAGS="-std=c11 -Wall -Wextra ${EXTRA_C_FLAGS}" \
           -DCMAKE_CXX_COMPILER="$CXX" \
-          -DCMAKE_CXX_FLAGS="-std=c++17 -Wall -Wextra" \
+          -DCMAKE_CXX_FLAGS="-std=c++17 -Wall -Wextra ${EXTRA_CXX_FLAGS}" \
           -DCMAKE_Fortran_FLAGS="-ffree-line-length-512" \
-          -DCMAKE_BUILD_TYPE="Release" \
+          -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
+          -DWITH_UNIT_TESTS="$WITH_UNIT_TESTS" \
           -S . \
           -B build
         echo "### BUILD VARIABLES: START ###"
@@ -69,4 +94,14 @@ runs:
       id: build
       shell: bash
       run: |
-        cmake --build build
+        cmake --build build --parallel
+
+    - name: Run unit tests
+      id: test
+      if: ${{ inputs.run_tests == 'true' }}
+      shell: bash
+      env:
+        ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+        UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+      run: |
+        ctest --test-dir build --output-on-failure

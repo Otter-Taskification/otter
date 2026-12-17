@@ -94,6 +94,17 @@
             ]
         },
         {
+            "name": "clang-debug-asan-tests",
+            "displayName": "Clang (debug, asan, unit tests)",
+            "inherits": [
+                "common",
+                "compiler-clang",
+                "flags-add-asan",
+                "build-debug",
+                "build-with-tests"
+            ]
+        },
+        {
             "name": "gcc-dev",
             "displayName": "GCC (dev)",
             "inherits": [
@@ -255,6 +266,10 @@
             "configurePreset": "clang-debug-asan"
         },
         {
+            "name": "clang-debug-asan-tests",
+            "configurePreset": "clang-debug-asan-tests"
+        },
+        {
             "name": "gcc-dev",
             "configurePreset": "gcc-dev"
         },
@@ -311,6 +326,11 @@
         {
             "name": "clang-dev-tests",
             "configurePreset": "clang-dev-tests",
+            "output": { "outputOnFailure": true }
+        },
+        {
+            "name": "clang-debug-asan-tests",
+            "configurePreset": "clang-debug-asan-tests",
             "output": { "outputOnFailure": true }
         }
     ]

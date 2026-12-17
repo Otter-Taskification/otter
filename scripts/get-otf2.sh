@@ -4,20 +4,31 @@ set -euo pipefail
 
 help()
 {
-    echo "Install OTF2 in the project tree for easy development"
+    echo "Download, build and install OTF2 in the project tree for easy development"
     echo ""
 }
 
 usage()
 {
     cat << EOF
-usage: $1 [--list|-l] <otf2-version> [<dest-path>]
+usage: $1 [options] <otf2-version> [<dest-path>]
 
-    --list, -l:  List the URLs used to fetch each source version
+By default, downloads and extracts the OTF2 source into a temporary directory
+and stops.
+
+    --help, -h:  Show this help message
+    --list, -l:  List available OTF2 versions
+    --url, -u:   Print the download URL for <otf2-version> and exit
+    --build:     Configure and build OTF2 after extracting
+    --install:   Build and install OTF2 into <dest-path>/<otf2-version> (implies --build)
+    --debug:     Configure OTF2 with --enable-debug and install into <dest-path>/<otf2-version>-debug
 
 examples:
 
-> $1 2.3 build-otf2
+> $1 2.3
+> $1 --build 2.3
+> $1 --install 2.3 build-otf2
+> $1 --install --debug 3.2 build-otf2
 
 <dest-path> defaults to ./build-otf2
 EOF
@@ -38,6 +49,11 @@ GIT_ROOT="$(git rev-parse --show-toplevel)"
 
 URLFILE="${GIT_ROOT}/.github/ci/static/otf2-urls"
 
+show_url=n
+do_build=n
+do_install=n
+do_debug=n
+
 while (( $# > 0 )); do
     if [[ $1 == -- ]]; then
         shift; break
@@ -56,6 +72,17 @@ while (( $# > 0 )); do
         --url|-u)
             show_url=y; shift
         ;;
+        --build)
+            do_build=y; shift
+        ;;
+        --install)
+            do_build=y
+            do_install=y
+            shift
+        ;;
+        --debug)
+            do_debug=y; shift
+        ;;
         *) echo "unknown option: $1" >&2
             usage "$0" >&2
             exit 1
@@ -64,7 +91,11 @@ while (( $# > 0 )); do
 done
 
 VERSION="${1:-}"
-OTF2_INSTALL_PREFIX="$(realpath "${2:-${GIT_ROOT}/build-otf2}")/${VERSION}"
+INSTALL_SUFFIX="${VERSION}"
+if [[ "${do_debug}" == 'y' ]]; then
+    INSTALL_SUFFIX="${VERSION}-debug"
+fi
+OTF2_INSTALL_PREFIX="$(realpath "${2:-${GIT_ROOT}/build-otf2}")/${INSTALL_SUFFIX}"
 
 if [[ -z "$VERSION" ]]; then
     echo "missing argument: otf2 version" >&2
@@ -72,21 +103,32 @@ if [[ -z "$VERSION" ]]; then
     exit 2
 fi
 
-if [[ "${show_url:-n}" == 'y' ]]; then
+if [[ "${show_url}" == 'y' ]]; then
     get_version_url "${VERSION}" "${URLFILE}"
-    exit $? 
+    exit $?
 fi
 
 OTF2_URL="$(get_version_url "${VERSION}" "${URLFILE}")"
 OTF2_TAR="${OTF2_URL##*/}"
-BUILDDIR="$(mktemp -d ${TMP:-/tmp}/build-otf2-${VERSION}-XXXXXX)"
+BUILDDIR="$(mktemp -d "${TMP:-/tmp}/build-otf2-${VERSION}-XXXXXX")"
 cd "$BUILDDIR" && echo "working in: $PWD"
 wget "${OTF2_URL}"
-tar -xzf "$OTF2_TAR"
+tar --no-same-owner -xzf "$OTF2_TAR"
 rm "$OTF2_TAR"
 OTF2_SRCDIR="${OTF2_TAR%.tar.gz}"
-cd "$OTF2_SRCDIR" && echo "working in: $PWD"
-PYTHON=: ./configure --prefix="${OTF2_INSTALL_PREFIX}" --enable-static --disable-shared
-make
-make install
+cd "$OTF2_SRCDIR" && echo "extracted source in: $PWD"
+
+if [[ "${do_build}" == 'y' ]]; then
+    configure_flags=(--prefix="${OTF2_INSTALL_PREFIX}" --enable-static --disable-shared)
+    if [[ "${do_debug}" == 'y' ]]; then
+        configure_flags+=(--enable-debug)
+    fi
+    PYTHON=: ./configure "${configure_flags[@]}"
+    make -j"$(nproc)"
+fi
+
+if [[ "${do_install}" == 'y' ]]; then
+    make install
+    echo "installed OTF2 ${VERSION} to: ${OTF2_INSTALL_PREFIX}"
+fi
 

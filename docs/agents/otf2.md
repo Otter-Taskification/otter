@@ -47,3 +47,8 @@ When writing unit tests that record events with Otter and read them back via `OT
 4. **Attribte Lists Are Ephemeral**:
    The `OTF2_AttributeList *` passed to OTF2 event reader callbacks is ephemeral and freed once the callback returns. Copy or assert on attributes directly inside the callback, or extract values into a test fixture struct before returning.
 
+## Inspecting Traces and Isolating Output
+
+- **Isolate trace output**: Otter defaults to `OTTER_TRACE_PATH=trace` relative to CWD. Prefix ad-hoc runs with `OTTER_TRACE_PATH=$(mktemp -t -d otter-debug-trace.XXXXXX)` so traces stay out of the workspace.
+- **Inspect global definitions**: Verify definition order (e.g., `STRING` definitions preceding `REGION` / `LOCATION` refs) and resolved refs with `<otf2-root>/bin/otf2-print -G <anchor.otf2>`.
+

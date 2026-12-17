@@ -9,9 +9,11 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <inttypes.h>
 #include "trace-state.h"
 #include "trace-static-constants.h"
 #include "trace-unique-refs.h"
+#include "trace-region.h"
 
 enum { char_buff_sz = 1024 };
 
@@ -151,19 +153,24 @@ exit_error:
   return;
 }
 
-void trace_write_string_refs(trace_state_t *state) {
-  string_registry_apply(state->strings.instance, write_str_ref_cbk,
-                        state->global_def_writer.instance);
-}
-
-bool trace_finalise(trace_state_t *state) {
+bool trace_finalise(trace_state_t *state, const trace_region_def_t region_defs[], size_t num_regions) {
+  bool result = true;
   if (state == NULL) {
     LOG_ERROR("trace_finalise called with NULL state");
     return false;
   }
   LOG_DEBUG("=== Finalising trace ===");
+  // Must write string definitions before region definitions so that region definitions can refer
+  // to their internal strings
+  string_registry_apply(state->strings.instance, write_str_ref_cbk,
+                        state->global_def_writer.instance);
   string_registry_delete(state->strings.instance);
-  bool result = trace_finalise_archive(state, state->archive.instance);
+  for (size_t i = 0; i < num_regions; ++i) {
+      if (!(result = trace_write_region_definition(state, &region_defs[i]))) {
+          LOG_ERROR("failed to write region definition %" PRIu32, region_defs[i].ref);
+      }
+  }
+  result = trace_finalise_archive(state, state->archive.instance);
   pthread_mutex_destroy(&state->global_def_writer.lock);
   pthread_mutex_destroy(&state->strings.lock);
   if (state->archive_name) {

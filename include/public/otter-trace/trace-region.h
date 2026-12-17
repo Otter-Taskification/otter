@@ -1,7 +1,8 @@
 /**
  * @file trace-region.h
  * @brief Public OTF2-free interface for allocating unique Region Definition
- * references and recording Region Definitions in a trace archive.
+ * references. The trace_region_def_t struct is used to represent a higher-level
+ * description of a region of code in a format suitable for the trace to record.
  */
 
 #if !defined(OTTER_TRACE_REGION_H)
@@ -38,17 +39,6 @@ typedef struct trace_region_def_t {
  * @return otter_region_ref_t Unique region reference for the active session.
  */
 otter_region_ref_t trace_get_unique_region_ref(trace_state_t *state);
-
-/**
- * @brief Write a Region Definition record to the active trace archive.
- *
- * @param state Active trace_state_t instance.
- * @param def Scalar Region Definition metadata to record.
- * @return true if the Region Definition was written successfully, false on
- * invalid input or OTF2 write failure.
- */
-bool trace_write_region_definition(trace_state_t *state,
-                                   const trace_region_def_t *def);
 
 #ifdef __cplusplus
 }

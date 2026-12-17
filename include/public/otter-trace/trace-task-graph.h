@@ -39,6 +39,4 @@ void trace_graph_synchronise_tasks(trace_location_def_t *location,
                                    trace_endpoint_t endpoint,
                                    otter_src_ref_t src_ref);
 
-void trace_task_graph_finalise(void);
-
 #endif // OTTER_TRACE_TASK_GRAPH_H

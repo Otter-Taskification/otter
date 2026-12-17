@@ -14,7 +14,9 @@
 
 #include "public/otter-common.h"
 #include "public/otter-trace/trace-state.h"
+#include "public/otter-trace/trace-region.h"
 #include <stdbool.h>
+#include <unistd.h>
 
 /**
  * @brief Initialise otter-trace according to the given options. Returns allocated
@@ -30,6 +32,6 @@ void trace_write_string_refs(trace_state_t *state);
 /**
  * @brief Finalise the provided otter-trace state and free it.
  */
-bool trace_finalise(trace_state_t *state);
+bool trace_finalise(trace_state_t *state, const trace_region_def_t region_defs[], size_t num_regions);
 
 #endif // OTTER_TRACE_INIT_H

@@ -15,6 +15,7 @@ extern "C" {
 #include "public/otter-trace/strings.h"
 #include "public/otter-trace/trace-initialise.h"
 #include "public/otter-trace/trace-region.h"
+#include "src/otter-trace/trace-region.h"
 }
 
 namespace {
@@ -38,7 +39,7 @@ struct TraceSession {
 
     ~TraceSession() {
         if (state != nullptr) {
-            trace_finalise(state);
+            trace_finalise(state, nullptr, 0);
             state = nullptr;
         }
         if (temp_dir[0] != '\0') {
@@ -78,7 +79,7 @@ struct TraceSession {
 
     void Finalise() {
         ASSERT_NE(state, nullptr);
-        ASSERT_TRUE(trace_finalise(state));
+        ASSERT_TRUE(trace_finalise(state, nullptr, 0));
         state = nullptr;
     }
 };

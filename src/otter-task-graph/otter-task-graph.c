@@ -241,6 +241,10 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
     // Finalise arhchive
     LOG_DEBUG("=== finalising archive ===");
 
+    char trace_folder[PATH_MAX] = {0};
+    realpath(g_otter_state.opt.tracepath, &trace_folder[0]);
+    fprintf(stderr, "%s%s/%s\n", "OTTER_TRACE_FOLDER:", trace_folder, g_otter_state.opt.archive_name);
+
     if (g_otter_state.phase_task != NULL) {
         otterPhaseEnd(file, func, line);
     }
@@ -260,8 +264,6 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
     queue_destroy(g_otter_state.thread_queue.instance, false, NULL);
     thread_context = NULL;
     thread_context_generation = 0;
-
-    trace_task_graph_finalise();
 
     size_t num_regions = SECTION_COUNT(otter_region_def_tags);
     trace_region_def_t *region_defs = calloc(num_regions, sizeof(trace_region_def_t));
@@ -284,25 +286,12 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
             .start_line = rgn->start_line,
             .end_line = rgn->end_line,
         };
+        // Clear value stored in static value
         rgn->id = OTTER_REGION_ID_UNDEFINED;
     }
 
-    // Write string refs without destroying registry
-    trace_write_string_refs(g_otter_state.trace_state);
-
-    // Must write all region definitions strictly *AFTER* their string definitions have been written
-    for (size_t i = 0; i < num_regions; ++i) {
-        if (!trace_write_region_definition(g_otter_state.trace_state, &region_defs[i])) {
-            LOG_ERROR("failed to write region definition %" PRIu32, region_defs[i].ref);
-        }
-    }
+    trace_finalise(g_otter_state.trace_state, &region_defs[0], num_regions);
     free(region_defs);
-
-    char trace_folder[PATH_MAX] = {0};
-    realpath(g_otter_state.opt.tracepath, &trace_folder[0]);
-    fprintf(stderr, "%s%s/%s\n", "OTTER_TRACE_FOLDER:", trace_folder, g_otter_state.opt.archive_name);
-
-    trace_finalise(g_otter_state.trace_state);
 
     pthread_mutex_destroy(&g_otter_state.thread_queue.lock);
     memset(&g_otter_state, 0, sizeof(g_otter_state));

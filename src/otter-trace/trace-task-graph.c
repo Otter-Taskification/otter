@@ -335,7 +335,3 @@ void trace_graph_synchronise_tasks(trace_location_def_t *location,
 
   OTF2_AttributeList_Delete(attr);
 }
-
-void trace_task_graph_finalise(void) {
-  LOG_DEBUG("=== Finalising trace-task-graph ===");
-}

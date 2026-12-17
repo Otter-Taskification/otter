@@ -190,7 +190,7 @@ protected:
 
     void TearDown() override {
         if (trace_state != nullptr) {
-            trace_finalise(trace_state);
+            trace_finalise(trace_state, nullptr, 0);
             trace_state = nullptr;
         }
         // Clean up temporary files and directory
@@ -221,7 +221,7 @@ protected:
         trace_destroy_location(location);
 
         // 4. Finalise Otter trace archive so files are flushed and written to disk
-        bool final_ok = trace_finalise(trace_state);
+        bool final_ok = trace_finalise(trace_state, nullptr, 0);
         trace_state = nullptr;
         ASSERT_TRUE(final_ok);
 
@@ -521,7 +521,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, ConsecutiveTraceSessionsAreIsolatedWit
     trace_destroy_location(loc1a);
     trace_destroy_location(loc1b);
 
-    ASSERT_TRUE(trace_finalise(state1));
+    ASSERT_TRUE(trace_finalise(state1, nullptr, 0));
 
     auto locs1 = read_location_refs(anchor1);
     ASSERT_EQ(locs1.size(), 2u);
@@ -554,7 +554,7 @@ TEST_F(TraceTaskGraphEventAttributesTest, ConsecutiveTraceSessionsAreIsolatedWit
     EXPECT_EQ(trace_location_get_id(loc2a), 0u);
     trace_destroy_location(loc2a);
 
-    ASSERT_TRUE(trace_finalise(state2));
+    ASSERT_TRUE(trace_finalise(state2, nullptr, 0));
 
     auto locs2 = read_location_refs(anchor2);
     ASSERT_EQ(locs2.size(), 1u);

@@ -221,6 +221,29 @@
 #define OTTER_POOL_SIZE(label) otterTaskGetPoolSize(label)
 
 /**
+ * @brief Mark the start of an annotated code region.
+ *
+ * @note Must be matched by a `OTTER_REGION_END()` call in the same scope.
+ * @note Starts a new block scope closed by `OTTER_REGION_END()`.
+ *
+ * @see #OTTER_REGION_END
+ */
+#define OTTER_REGION_START()                                                                                           \
+    {                                                                                                                  \
+        static otter_region_def_t _otter_rgn = { .file = __FILE__, .func = __func__, .start_line = __LINE__,           \
+            .end_line = 0, .id = OTTER_REGION_ID_UNDEFINED }
+
+/**
+ * @brief Counterpart to `OTTER_REGION_START()`, marking the end of an annotated code region.
+ *
+ * @see #OTTER_REGION_START
+ */
+#define OTTER_REGION_END()                                                                                             \
+        static const otter_region_tag_t _otter_rgn_tag = { .rgn = &_otter_rgn, .end_line = __LINE__ };                 \
+        OTTER_ELF_REGION_DEF(&_otter_rgn_tag);                                                                         \
+    }
+
+/**
  * @brief Record the start of the code represented by the given task handle.
  *
  * Indicate that the code enclosed by a matching `OTTER_TASK_END()` is
@@ -262,6 +285,7 @@
  */
 #define OTTER_TASK_START(task)                                                                                         \
     {                                                                                                                  \
+        OTTER_REGION_START();                                                                                          \
         otter_task_context *_otter_encountering_task = otterTaskStart(task, OTTER_SOURCE_LOCATION())
 
 /**
@@ -270,7 +294,8 @@
  * @see #OTTER_TASK_START
  */
 #define OTTER_TASK_END()                                                                                               \
-    otterTaskEnd(otterGetActiveTask(), _otter_encountering_task, OTTER_SOURCE_LOCATION());                             \
+        otterTaskEnd(otterGetActiveTask(), _otter_encountering_task, OTTER_SOURCE_LOCATION());                         \
+        OTTER_REGION_END();                                                                                            \
     }
 
 /**
@@ -412,6 +437,8 @@
 #define OTTER_POOL_BORROW(...)
 #define OTTER_POOL_DECL_BORROW(...)
 #define OTTER_POOL_SIZE(...)
+#define OTTER_REGION_START()
+#define OTTER_REGION_END()
 #define OTTER_TASK_START(...)
 #define OTTER_TASK_END(...)
 #define OTTER_TASK_WAIT_START(...)

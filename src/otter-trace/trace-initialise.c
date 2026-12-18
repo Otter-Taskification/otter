@@ -162,10 +162,13 @@ bool trace_finalise(trace_state_t *state, const trace_region_def_t region_defs[]
   LOG_DEBUG("=== Finalising trace ===");
   // Must write string definitions before region definitions so that region definitions can refer
   // to their internal strings
+  LOG_DEBUG(" :: write string definitions");
   string_registry_apply(state->strings.instance, write_str_ref_cbk,
                         state->global_def_writer.instance);
   string_registry_delete(state->strings.instance);
+  LOG_DEBUG(" :: write %zu region definitions", num_regions);
   for (size_t i = 0; i < num_regions; ++i) {
+      LOG_DEBUG("write region definition %zu/%zu", i+1, num_regions);
       if (!(result = trace_write_region_definition(state, &region_defs[i]))) {
           LOG_ERROR("failed to write region definition %" PRIu32, region_defs[i].ref);
       }

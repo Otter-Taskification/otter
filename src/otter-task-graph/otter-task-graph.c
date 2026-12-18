@@ -189,20 +189,12 @@ static size_t get_valid_elf_region_bounds(const const_region_tag_ptr_t **out_sta
     return SECTION_COUNT_UNCHECKED(OTTER_ELF_REGION_DEF_SEC);
 }
 
-// Populate static Region Definitions registered in the custom ELF section
-// otter_region_def_tags during trace initialisation.
-static void init_region_defs(void) {
-    const const_region_tag_ptr_t *region_start = NULL;
-    const const_region_tag_ptr_t *region_stop = NULL;
-    size_t num_tags = get_valid_elf_region_bounds(&region_start, &region_stop);
-    for (size_t i = 0; i < num_tags; ++i) {
-        const otter_region_tag_t *tag = region_start[i];
-        otter_region_def_t *rgn = tag->rgn;
-        rgn->end_line = tag->end_line;
-        rgn->id = trace_get_unique_region_ref(g_otter_state.trace_state);
-        LOG_DEBUG("initialised region definition %" PRIu32, rgn->id);
-    }
+#if DEBUG_LEVEL >= 2
+static void log_region_def(const otter_region_def_t *rgn, size_t index, void *data) {
+    LOG_INFO("region id %" PRIu32 ": %s(%" PRIu32 ":%" PRIu32 ") in '%s'",
+        rgn->id, rgn->file, rgn->start_line, rgn->end_line, rgn->func);
 }
+#endif
 
 void otterTraceInitialise(const char *file, const char *func, int line) {
     // Initialise archive
@@ -232,8 +224,27 @@ void otterTraceInitialise(const char *file, const char *func, int line) {
     g_otter_state.trace_state = trace_initialise(&g_otter_state.opt);
     g_otter_state.task_manager = task_manager_create();
 
-    // Region definitions stored in custom ELF section otter_region_def_tags
-    init_region_defs();
+    // Initialise the region definitions stored in our custom ELF section
+    const const_region_tag_ptr_t *region_start = NULL;
+    const const_region_tag_ptr_t *region_stop = NULL;
+    size_t region_count = get_valid_elf_region_bounds(&region_start, &region_stop);
+    LOG_DEBUG("Static region definitions in ELF section: %s", OTTER_IMPL_STR(OTTER_ELF_REGION_DEF_SEC));
+    LOG_DEBUG("ELF section extent: start = %p", (const void *)region_start);
+    LOG_DEBUG("                     stop = %p", (const void *)region_stop);
+    LOG_DEBUG("                    count = %zu", region_count);
+    LOG("Otter found %zu static ELF region definitions", region_count);
+    for (const const_region_tag_ptr_t *it = region_start; it < region_stop; ++it) {
+        const otter_region_tag_t *tag = *it;
+        otter_region_def_t *rgn = tag->rgn;
+        rgn->end_line = tag->end_line;
+        rgn->id = trace_get_unique_region_ref(g_otter_state.trace_state);
+        LOG_DEBUG("initialised region definition %" PRIu32, rgn->id);
+    }
+
+#if DEBUG_LEVEL >= 2
+    LOG_INFO("Otter found static region definitions:");
+    otterForEachRegion(log_region_def, NULL);
+#endif
 
     // Write the definition of a dummy location
     // trace_write_location_definition(...)? or simply via
@@ -266,6 +277,40 @@ void otterTraceInitialise(const char *file, const char *func, int line) {
     otterSetActiveTask(NULL);
 
     return;
+}
+
+size_t otterRegionCount(void) {
+    return get_valid_elf_region_bounds(NULL, NULL);
+}
+
+void otterForEachRegion(void (*cb)(const otter_region_def_t *, size_t, void *), void *user_data) {
+    if (cb == NULL) return;
+    const const_region_tag_ptr_t *start = NULL;
+    const const_region_tag_ptr_t *stop = NULL;
+    if (get_valid_elf_region_bounds(&start, &stop) == 0u) {
+        return;
+    }
+    size_t index = 0;
+    for (const const_region_tag_ptr_t *it = start; it < stop; ++it) {
+        cb((*it)->rgn, index++, user_data);
+    }
+}
+
+static void populate_trace_region_def(const otter_region_def_t *rgn, size_t index, void *data) {
+    trace_region_def_t *defs = data;
+    if (defs == NULL) return;
+    otter_string_ref_t name_ref = get_string_ref(g_otter_state.trace_state, rgn->func);
+    otter_string_ref_t desc_ref = get_string_ref(g_otter_state.trace_state, "application code");
+    otter_string_ref_t file_ref = get_string_ref(g_otter_state.trace_state, rgn->file);
+    defs[index] = (trace_region_def_t) {
+        .ref = rgn->id,
+        .name = name_ref,
+        .canonical_name = name_ref,
+        .description = desc_ref,
+        .source_file = file_ref,
+        .start_line = rgn->start_line,
+        .end_line = rgn->end_line,
+    };
 }
 
 void otterTraceFinalise(const char *file, const char *func, int line) {
@@ -304,30 +349,23 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
 
     // Must register all strings separately as the string definitions need to be written to the trace
     // before the region definitions which refer to them.
+    otterForEachRegion(populate_trace_region_def, region_defs);
+
+    // Clear identifiers stored in static value
     for (size_t i = 0; i < num_regions; ++i) {
-        const otter_region_tag_t *tag = region_start[i];
-        otter_region_def_t *rgn = tag->rgn;
-        otter_string_ref_t name_ref = get_string_ref(g_otter_state.trace_state, rgn->func);
-        otter_string_ref_t desc_ref = get_string_ref(g_otter_state.trace_state, "application code");
-        otter_string_ref_t file_ref = get_string_ref(g_otter_state.trace_state, rgn->file);
-        region_defs[i] = (trace_region_def_t) {
-            .ref = rgn->id,
-            .name = name_ref,
-            .canonical_name = name_ref,
-            .description = desc_ref,
-            .source_file = file_ref,
-            .start_line = rgn->start_line,
-            .end_line = rgn->end_line,
-        };
-        // Clear value stored in static value
-        rgn->id = OTTER_REGION_ID_UNDEFINED;
+        region_start[i]->rgn->id = OTTER_REGION_ID_UNDEFINED;
     }
 
-    trace_finalise(g_otter_state.trace_state, &region_defs[0], num_regions);
+    trace_finalise(g_otter_state.trace_state, region_defs, num_regions);
     free(region_defs);
 
     pthread_mutex_destroy(&g_otter_state.thread_queue.lock);
-    memset(&g_otter_state, 0, sizeof(g_otter_state));
+    g_otter_state.trace_state = NULL;
+    memset(&g_otter_state.opt, 0, sizeof(g_otter_state.opt));
+    g_otter_state.root_task = NULL;
+    g_otter_state.phase_task = NULL;
+    g_otter_state.task_manager = NULL;
+    g_otter_state.thread_queue.instance = NULL;
     atomic_init(&g_otter_state.next_task_id, 0);
     pthread_mutex_init(&g_otter_state.thread_queue.lock, NULL);
     return;

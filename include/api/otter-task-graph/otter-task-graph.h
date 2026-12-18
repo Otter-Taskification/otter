@@ -450,6 +450,21 @@ otter_task_context *otterGetActiveTask(void);
  */
 void otterSetActiveTask(otter_task_context *task);
 
+/**
+ * @brief Return the number of static region definitions registered with Otter.
+ *
+ * @return size_t Number of registered region definitions.
+ */
+size_t otterRegionCount(void);
+
+/**
+ * @brief Invoke a callback for each registered region definition.
+ *
+ * @param cb Callback receiving each region definition, its index, and user_data.
+ * @param user_data Opaque user pointer forwarded to cb.
+ */
+void otterForEachRegion(void (*cb)(const otter_region_def_t *, size_t, void *), void *user_data);
+
 #ifdef __cplusplus
 }
 #endif

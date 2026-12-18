@@ -27,7 +27,7 @@ In Otter's domain, a **Region** is a continuous span of annotated application co
 
 4. **Two-phase startup/finalisation lifecycle & OTF2 definition write order**:
    - **Startup (`otterTraceInitialise`)**: single pass over `otter_region_def_tags` populates `rgn->end_line` and allocates `rgn->id` via `trace_get_unique_region_ref()`.
-   - **Finalisation (`otterTraceFinalise`)**: single pass over `otter_region_def_tags` before `trace_finalise()` interns the region's strings via `get_string_ref()`, and resets `rgn->id` to `OTTER_REGION_ID_UNDEFINED` so stale IDs cannot leak across consecutive in-process sessions ([ADR-0001](./0001-in-process-trace-testing.md)).
+   - **Finalisation (`otterTraceFinalise`)**: a loop over `otter_region_def_tags` before `trace_finalise()` interns the region's strings via `get_string_ref()`, and another loop resets `rgn->id` to `OTTER_REGION_ID_UNDEFINED` so stale IDs cannot leak across consecutive in-process sessions ([ADR-0001](./0001-in-process-trace-testing.md)). These loops are separate so their effects are not coupled in a single callback which both interns strings *and* resets state.
    - Deferring writes until finalisation allows future code (including a rebuilt `otter-ompt`) to discover and register dynamic regions at runtime using the same write path.
    - `trace_finalise()` requires an array of `trace_region_def_t` and manages writing the interned string definitions (in `trace_state_t`) strictly before the region definitions in order to maintain the proper order of definitions in the trace.
    - It is later work to improve the `otter-trace` interface to allow region definitions to be registered with `trace_state_t` so that they can be cached at runtime and batch-written at finalisation.

@@ -5,6 +5,8 @@ Prerequisites
 ---------------------------------------------------
 
 - CMake >= 3.23
+- A C compiler supporting at least C99 (for C applications using Otter headers)
+- GCC >= 11 (binutils >= 2.36) or Clang >= 13 targeting ELF (required for ``__attribute__((retain))`` / ``SHF_GNU_RETAIN`` support on static region sections; enforced at CMake configure time)
 - For the OMPT plugin, a C compiler supporting OpenMP >= 5.0
 - `OTF2 <https://doi.org/10.5281/zenodo.1240851>`__ >= 2.3
 

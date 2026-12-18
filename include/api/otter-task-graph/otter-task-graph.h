@@ -3,6 +3,7 @@
  * @author Adam Tuft (adam.s.tuft@durham.ac.uk)
  * @brief Interface to Otter task graph event source API for recording task
  * graph via annotations.
+ * @note C consumers require at least C99.
  * @version 0.2.0
  * @date 2022-10-03
  *
@@ -11,6 +12,18 @@
 
 #if !defined(OTTER_TASK_GRAPH_H)
 #define OTTER_TASK_GRAPH_H
+
+#if !defined(__has_attribute)
+#warning "Could not check compiler support for __attribute__((retain)), Otter may not work correctly"
+#else
+#if !__has_attribute(retain)
+#error "This compiler does not seem to support __attribute__((retain)) which is required by Otter"
+#endif
+#endif
+
+#if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 199901L)
+#error "Otter requires at least C99"
+#endif
 
 #include <stdbool.h>
 #include <stddef.h>

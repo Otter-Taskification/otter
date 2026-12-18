@@ -21,6 +21,8 @@ target_link_libraries(otter-task-graph
     INTERFACE OTF2::otf2 pthread # add to the link interface for consumers of otter-task-graph
 )
 
+target_compile_features(otter-task-graph INTERFACE c_std_99)
+
 foreach(_HEADER IN ITEMS otter-task-graph-user.h otter-task-graph.h otter-task-graph-stub.h)
     list(APPEND OTTER_TASK_GRAPH_PUBLIC_HEADERS "${PROJECT_SOURCE_DIR}/include/api/otter-task-graph/${_HEADER}")
 endforeach()

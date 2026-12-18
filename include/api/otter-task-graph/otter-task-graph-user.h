@@ -3,6 +3,7 @@
  * @author Adam Tuft
  * @brief Provides macros for accessing the Otter task-graph API for the purpose
  * of annotating user code.
+ * @note C consumers require at least C99.
  * @version 0.1
  * @date 2023-05-15
  *

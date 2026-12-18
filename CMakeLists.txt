@@ -14,6 +14,7 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 
 include(GNUInstallDirs)
 include(ConfigurePackageModulefile)
+include(CheckAttrRetain)
 
 option(WITH_EXAMPLES "Generate and build examples for demonstrating Otter")
 option(WITH_UNIT_TESTS "Generate and build unit tests")
@@ -38,6 +39,15 @@ if(NOT OTF2_FOUND)
     message(FATAL_ERROR "OTF2 was not found. Did you specify OTF2_ROOT?")
 else()
     message(VERBOSE "OTF2_ROOT: ${OTF2_ROOT}")
+endif()
+
+# Check compilers support __attribute__((retain)) - necessary to stop custom ELF sections being cleaned-up by the linker
+check_attr_retain(HAVE_ATTR_RETAIN ATTR_RETAIN_MISSING)
+if(NOT HAVE_ATTR_RETAIN)
+    message(FATAL_ERROR
+        "__attribute__((retain)) / SHF_GNU_RETAIN support is missing for: ${ATTR_RETAIN_MISSING}. "
+        "Use GCC 11+ (binutils 2.36+) or Clang 13+ targeting ELF."
+    )
 endif()
 
 # Configure version header

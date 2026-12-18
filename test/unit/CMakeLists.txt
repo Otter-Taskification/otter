@@ -114,3 +114,15 @@ add_otter_unit_test(otter_region_e2e_test
     INCLUDES ${_trace_and_e2e_includes}
     LIBS ${_task_graph_e2e_libs}
 )
+add_otter_unit_test(otter_region_e2e_test_macros_region_start_end
+    SOURCES otter_region_e2e_test_macros_region_start_end.cpp
+    INCLUDES ${_trace_and_e2e_includes}
+    LIBS ${_task_graph_e2e_libs}
+)
+add_otter_unit_test(otter_region_e2e_test_macros_c
+    SOURCES
+        otter_region_e2e_test_macros_c.cpp
+        otter_region_e2e_test_macros_c_tu.c
+    INCLUDES ${_trace_and_e2e_includes}
+    LIBS ${_task_graph_e2e_libs}
+)

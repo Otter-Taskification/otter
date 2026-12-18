@@ -1,4 +1,3 @@
-
 # # # GoogleTest Framework # # # # # # # # # # # # # # # # # # # # # # # # #
 
 message(STATUS "Unit tests enabled")
@@ -19,174 +18,99 @@ if(NOT googletest_POPULATED)
 endif()
 
 enable_testing()
-
-add_executable(
-    queue_test
-    queue_test.cc
-)
-target_include_directories(
-    queue_test
-    PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../include"
-)
-target_link_libraries(
-    queue_test
-    gtest_main
-    $<TARGET_OBJECTS:otter-dtype>
-)
-
-add_executable(
-    stack_test
-    stack_test.cc
-)
-target_include_directories(
-    stack_test
-    PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../include"
-)
-target_link_libraries(
-    stack_test
-    gtest_main
-    $<TARGET_OBJECTS:otter-dtype>
-)
-
-add_executable(
-    string_registry_test
-    string_value_registry_test.cpp
-)
-target_include_directories(
-    string_registry_test
-    PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../include"
-)
-target_link_libraries(
-    string_registry_test
-    gtest_main
-    $<TARGET_OBJECTS:otter-dtype>
-)
-
-add_executable(
-    task_context_test
-    task_context_test.cpp
-    "${PROJECT_SOURCE_DIR}/src/otter-task-graph/task-context.c"
-)
-target_include_directories(
-    task_context_test
-    PRIVATE
-    "${PROJECT_SOURCE_DIR}/src/otter-task-graph"
-    "${PROJECT_SOURCE_DIR}/include"
-    "${PROJECT_BINARY_DIR}/include"
-)
-target_link_libraries(
-    task_context_test
-    gtest_main
-    Otter::debug_level
-)
-
-add_executable(
-    task_manager_test
-    task_manager_test.cpp
-    "${PROJECT_SOURCE_DIR}/src/otter-task-graph/task-manager.cpp"
-)
-target_include_directories(
-    task_manager_test
-    PRIVATE
-    "${PROJECT_SOURCE_DIR}/src/otter-task-graph"
-    "${PROJECT_SOURCE_DIR}/include"
-    "${PROJECT_BINARY_DIR}/include"
-)
-target_link_libraries(
-    task_manager_test
-    gtest_main
-    Otter::debug_level
-    pthread
-)
-
 include(GoogleTest)
-gtest_discover_tests(queue_test)
-gtest_discover_tests(stack_test)
-gtest_discover_tests(string_registry_test)
-gtest_discover_tests(task_context_test)
-gtest_discover_tests(task_manager_test)
 
-add_executable(
-    trace_task_graph_test_event_attributes
-    trace_task_graph_test_event_attributes.cpp
+function(add_otter_unit_test name)
+    cmake_parse_arguments(ARG "" "" "SOURCES;INCLUDES;LIBS" ${ARGN})
+    add_executable(${name} ${ARG_SOURCES})
+    target_include_directories(${name} PRIVATE ${ARG_INCLUDES})
+    target_link_libraries(${name} PRIVATE gtest_main ${ARG_LIBS})
+    gtest_discover_tests(${name})
+endfunction()
+
+set(_dtype_includes
+    "${PROJECT_SOURCE_DIR}/include"
 )
-target_include_directories(
-    trace_task_graph_test_event_attributes
-    PRIVATE
+set(_dtype_libs
+    $<TARGET_OBJECTS:otter-dtype>
+)
+
+set(_task_graph_internal_includes
+    "${PROJECT_SOURCE_DIR}/src/otter-task-graph"
+    "${PROJECT_SOURCE_DIR}/include"
+    "${PROJECT_BINARY_DIR}/include"
+)
+
+set(_trace_and_e2e_includes
     "${PROJECT_SOURCE_DIR}/include"
     "${PROJECT_BINARY_DIR}/include"
     "${PROJECT_SOURCE_DIR}"
 )
-target_link_libraries(
-    trace_task_graph_test_event_attributes
-    gtest_main
+set(_trace_libs
     otter-trace
     $<TARGET_OBJECTS:otter-dtype>
     OTF2::otf2
     pthread
 )
-gtest_discover_tests(trace_task_graph_test_event_attributes)
-
-add_executable(
-    trace_region_test
-    trace_region_test.cpp
-)
-target_include_directories(
-    trace_region_test
-    PRIVATE
-    "${PROJECT_SOURCE_DIR}/include"
-    "${PROJECT_BINARY_DIR}/include"
-    "${PROJECT_SOURCE_DIR}"
-)
-target_link_libraries(
-    trace_region_test
-    gtest_main
-    otter-trace
-    $<TARGET_OBJECTS:otter-dtype>
-    OTF2::otf2
-    pthread
-)
-gtest_discover_tests(trace_region_test)
-
-add_executable(
-    otter_task_graph_e2e_test
-    otter_task_graph_e2e_test.cpp
-)
-target_include_directories(
-    otter_task_graph_e2e_test
-    PRIVATE
-    "${PROJECT_SOURCE_DIR}/include"
-    "${PROJECT_BINARY_DIR}/include"
-    "${PROJECT_SOURCE_DIR}"
-)
-target_link_libraries(
-    otter_task_graph_e2e_test
-    gtest_main
+set(_task_graph_e2e_libs
     otter-task-graph
     OTF2::otf2
     pthread
 )
-gtest_discover_tests(otter_task_graph_e2e_test)
 
-add_executable(
-    otter_region_e2e_test
-    otter_region_e2e_test.cpp
+# otter-dtype tests
+add_otter_unit_test(queue_test
+    SOURCES queue_test.cc
+    INCLUDES ${_dtype_includes}
+    LIBS ${_dtype_libs}
 )
-target_include_directories(
-    otter_region_e2e_test
-    PRIVATE
-    "${PROJECT_SOURCE_DIR}/include"
-    "${PROJECT_BINARY_DIR}/include"
-    "${PROJECT_SOURCE_DIR}"
+add_otter_unit_test(stack_test
+    SOURCES stack_test.cc
+    INCLUDES ${_dtype_includes}
+    LIBS ${_dtype_libs}
 )
-target_link_libraries(
-    otter_region_e2e_test
-    gtest_main
-    otter-task-graph
-    OTF2::otf2
-    pthread
+add_otter_unit_test(string_registry_test
+    SOURCES string_value_registry_test.cpp
+    INCLUDES ${_dtype_includes}
+    LIBS ${_dtype_libs}
 )
-gtest_discover_tests(otter_region_e2e_test)
+
+# otter-task-graph internal component tests
+add_otter_unit_test(task_context_test
+    SOURCES
+        task_context_test.cpp
+        "${PROJECT_SOURCE_DIR}/src/otter-task-graph/task-context.c"
+    INCLUDES ${_task_graph_internal_includes}
+    LIBS Otter::debug_level
+)
+add_otter_unit_test(task_manager_test
+    SOURCES
+        task_manager_test.cpp
+        "${PROJECT_SOURCE_DIR}/src/otter-task-graph/task-manager.cpp"
+    INCLUDES ${_task_graph_internal_includes}
+    LIBS Otter::debug_level pthread
+)
+
+# otter-trace tests
+add_otter_unit_test(trace_task_graph_test_event_attributes
+    SOURCES trace_task_graph_test_event_attributes.cpp
+    INCLUDES ${_trace_and_e2e_includes}
+    LIBS ${_trace_libs}
+)
+add_otter_unit_test(trace_region_test
+    SOURCES trace_region_test.cpp
+    INCLUDES ${_trace_and_e2e_includes}
+    LIBS ${_trace_libs}
+)
+
+# otter-task-graph E2E tests
+add_otter_unit_test(otter_task_graph_e2e_test
+    SOURCES otter_task_graph_e2e_test.cpp
+    INCLUDES ${_trace_and_e2e_includes}
+    LIBS ${_task_graph_e2e_libs}
+)
+add_otter_unit_test(otter_region_e2e_test
+    SOURCES otter_region_e2e_test.cpp
+    INCLUDES ${_trace_and_e2e_includes}
+    LIBS ${_task_graph_e2e_libs}
+)

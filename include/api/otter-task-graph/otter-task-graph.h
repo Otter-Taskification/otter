@@ -34,32 +34,44 @@
     "It is not recommended to include this file directly. Please use otter/otter-task-graph-user.h, or pass -DOTTER_USE_PRIVATE_HEADER to ignore this warning"
 #endif
 
-#define OTTER_SOURCE_LOCATION() __FILE__, __func__, __LINE__
+// @cond DOXYGEN_IGNORE
 
+#define OTTER_IMPL_CONCAT_(a, b) a ## b
+#define OTTER_IMPL_CONCAT(a, b) OTTER_IMPL_CONCAT_(a, b)
+#define OTTER_IMPL_STR_(x) #x
+#define OTTER_IMPL_STR(x) OTTER_IMPL_STR_(x)
+#define OTTER_SOURCE_LOCATION() __FILE__, __func__, __LINE__
 #define OTTER_REGION_ID_UNDEFINED UINT32_MAX
 
-typedef struct {
-    const char *file;
-    const char *func;
-    uint32_t start_line;
-    uint32_t end_line;
-    uint32_t id;
-} otter_region_def_t;
+// The name of the custom ELF section where pointers to static region def are stored
+#define OTTER_ELF_REGION_DEF_SEC otter_region_def_tags
+
+// Hardcoded `retain` is intentional: CMake enforces __attribute__((retain)) / SHF_GNU_RETAIN support when building Otter
+// and the pre-processor check above enforces this for consumers.
+#define OTTER_ELF_REGION_DEF(tok)                                                                                      \
+    static const otter_region_tag_t *const OTTER_IMPL_CONCAT(otter_p_rgn_tag_, __LINE__)                               \
+        __attribute__((section(OTTER_IMPL_STR(OTTER_ELF_REGION_DEF_SEC)), used, retain, aligned(sizeof(void *))))      \
+        = tok
+
+typedef struct otter_region_def_t otter_region_def_t;
 
 typedef struct {
     otter_region_def_t *rgn;
     uint32_t end_line;
 } otter_region_tag_t;
 
-#if defined(__has_attribute)
-#if __has_attribute(retain)
-#define OTTER_SECTION_ATTR(sec, type) __attribute__((section(sec), used, retain, aligned(sizeof(type))))
-#else
-#define OTTER_SECTION_ATTR(sec, type) __attribute__((section(sec), used, aligned(sizeof(type))))
-#endif
-#else
-#define OTTER_SECTION_ATTR(sec, type) __attribute__((section(sec), used, aligned(sizeof(type))))
-#endif
+// @endcond
+
+/**
+ * @brief Represents an annotated region of code associated with a task.
+ */
+struct otter_region_def_t {
+    const char *file;
+    const char *func;
+    uint32_t start_line;
+    uint32_t end_line;
+    uint32_t id;
+};
 
 /**
  * @brief Forward declaration of the otter_task_context struct.

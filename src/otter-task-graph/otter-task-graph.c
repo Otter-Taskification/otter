@@ -44,19 +44,21 @@
 
 #define LABEL_BUFFER_MAX_CHARS 256
 
-// Internal - used to traverse section entries
-#define DEFINE_SECTION(type, sec) \
+#define DECLARE_ELF_SECTION_IMPL(type, sec) \
     extern type *const __start_##sec[] __attribute__((weak, visibility("hidden"))); \
     extern type *const __stop_##sec[]  __attribute__((weak, visibility("hidden")))
+#define DECLARE_ELF_SECTION(t, s) DECLARE_ELF_SECTION_IMPL(t, s)
+#define SECTION_START_IMPL(sec) __start_##sec
+#define SECTION_START(sec) SECTION_START_IMPL(sec)
+#define SECTION_STOP_IMPL(sec) __stop_##sec
+#define SECTION_STOP(sec) SECTION_STOP_IMPL(sec)
+#define SECTION_COUNT_UNCHECKED_IMPL(sec) \
+    (size_t)(((uintptr_t)__stop_##sec - (uintptr_t)__start_##sec) / sizeof(__start_##sec[0]))
+#define SECTION_COUNT_UNCHECKED(sec) SECTION_COUNT_UNCHECKED_IMPL(sec)
 
-// Internal - determine number of section entries
-#define SECTION_COUNT(sec) \
-    ((__start_##sec && __stop_##sec) \
-        ? (size_t)(((uintptr_t)__stop_##sec - (uintptr_t)__start_##sec) / sizeof(__start_##sec[0])) \
-        : 0u)
+DECLARE_ELF_SECTION(const otter_region_tag_t, OTTER_ELF_REGION_DEF_SEC);
 
-// Internal - declare extern variables to pick up section entries
-DEFINE_SECTION(const otter_region_tag_t, otter_region_def_tags);
+typedef const otter_region_tag_t *const_region_tag_ptr_t ;
 
 typedef struct otter_thread_context_t {
     trace_location_def_t *location;
@@ -67,6 +69,14 @@ typedef struct otter_thread_context_t {
 struct thread_context_queue {
     otter_queue_t *instance;
     pthread_mutex_t lock;
+};
+
+static const struct {
+    const const_region_tag_ptr_t *start;
+    const const_region_tag_ptr_t *stop;
+} g_elf_region_defs = {
+    .start = SECTION_START(OTTER_ELF_REGION_DEF_SEC),
+    .stop  = SECTION_STOP(OTTER_ELF_REGION_DEF_SEC),
 };
 
 struct otter_task_graph_state {
@@ -160,12 +170,33 @@ static void otter_register_task_label_va_list(otter_task_context *task, bool add
     task_context_set_label(task, task_label_ref);
 }
 
+// Return validated static ELF region tag bounds and count; defaults to NULL/0 if invalid.
+static size_t get_valid_elf_region_bounds(const const_region_tag_ptr_t **out_start,
+                                          const const_region_tag_ptr_t **out_stop) {
+    const const_region_tag_ptr_t *start = g_elf_region_defs.start;
+    const const_region_tag_ptr_t *stop = g_elf_region_defs.stop;
+    if (start == NULL || stop == NULL || (uintptr_t)start > (uintptr_t)stop) {
+        if (start != NULL && stop != NULL && (uintptr_t)start > (uintptr_t)stop) {
+            LOG_ERROR("Invalid ELF region section bounds: start > stop (start=%p, stop=%p)",
+                      (const void *)start, (const void *)stop);
+        }
+        if (out_start != NULL) *out_start = NULL;
+        if (out_stop != NULL) *out_stop = NULL;
+        return 0u;
+    }
+    if (out_start != NULL) *out_start = start;
+    if (out_stop != NULL) *out_stop = stop;
+    return SECTION_COUNT_UNCHECKED(OTTER_ELF_REGION_DEF_SEC);
+}
+
 // Populate static Region Definitions registered in the custom ELF section
 // otter_region_def_tags during trace initialisation.
 static void init_region_defs(void) {
-    size_t num_tags = SECTION_COUNT(otter_region_def_tags);
+    const const_region_tag_ptr_t *region_start = NULL;
+    const const_region_tag_ptr_t *region_stop = NULL;
+    size_t num_tags = get_valid_elf_region_bounds(&region_start, &region_stop);
     for (size_t i = 0; i < num_tags; ++i) {
-        const otter_region_tag_t *tag = __start_otter_region_def_tags[i];
+        const otter_region_tag_t *tag = region_start[i];
         otter_region_def_t *rgn = tag->rgn;
         rgn->end_line = tag->end_line;
         rgn->id = trace_get_unique_region_ref(g_otter_state.trace_state);
@@ -265,14 +296,16 @@ void otterTraceFinalise(const char *file, const char *func, int line) {
     thread_context = NULL;
     thread_context_generation = 0;
 
-    size_t num_regions = SECTION_COUNT(otter_region_def_tags);
-    trace_region_def_t *region_defs = calloc(num_regions, sizeof(trace_region_def_t));
-    assert(region_defs != NULL);
+    const const_region_tag_ptr_t *region_start = NULL;
+    const const_region_tag_ptr_t *region_stop = NULL;
+    size_t num_regions = get_valid_elf_region_bounds(&region_start, &region_stop);
+    trace_region_def_t *region_defs = (num_regions>0) ? calloc(num_regions, sizeof(trace_region_def_t)) : NULL;
+    assert(num_regions == 0 || region_defs != NULL);
 
     // Must register all strings separately as the string definitions need to be written to the trace
     // before the region definitions which refer to them.
     for (size_t i = 0; i < num_regions; ++i) {
-        const otter_region_tag_t *tag = __start_otter_region_def_tags[i];
+        const otter_region_tag_t *tag = region_start[i];
         otter_region_def_t *rgn = tag->rgn;
         otter_string_ref_t name_ref = get_string_ref(g_otter_state.trace_state, rgn->func);
         otter_string_ref_t desc_ref = get_string_ref(g_otter_state.trace_state, "application code");

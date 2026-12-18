@@ -34,8 +34,7 @@ static const otter_region_tag_t g_tag_alpha = {
     &g_region_alpha,
     48u
 };
-static const otter_region_tag_t *const g_tag_ptr_alpha
-    OTTER_SECTION_ATTR("otter_region_def_tags", const otter_region_tag_t *) = &g_tag_alpha;
+OTTER_ELF_REGION_DEF(&g_tag_alpha);
 
 static otter_region_def_t g_region_beta = {
     "src/compute_beta.c",
@@ -48,8 +47,7 @@ static const otter_region_tag_t g_tag_beta = {
     &g_region_beta,
     142u
 };
-static const otter_region_tag_t *const g_tag_ptr_beta
-    OTTER_SECTION_ATTR("otter_region_def_tags", const otter_region_tag_t *) = &g_tag_beta;
+OTTER_ELF_REGION_DEF(&g_tag_beta);
 
 class TempTraceSession {
 public:
